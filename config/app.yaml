@@ -1,0 +1,21 @@
+timezone: Africa/Douala
+max_posts_per_day: 6
+max_posts_per_day_ceiling: 12
+full_auto: false
+approval_required: true
+language_mix:
+  en: 0.5
+  fr: 0.4
+  pcm: 0.1
+posting_windows:
+  - { start: "07:00", weight: 0.3 }
+  - { start: "12:30", weight: 0.25 }
+  - { start: "18:30", weight: 0.3 }
+  - { start: "21:00", weight: 0.15 }
+min_gap_minutes: 90
+max_gap_minutes: 240
+connectivity_check_seconds: 30
+dry_run: true
+cta_url: "https://expo.dev/accounts/kebay/projects/kebay"
+brand_tagline: "let's recycle"
+ai_disclosure: "AI-generated video"

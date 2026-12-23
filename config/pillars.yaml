@@ -1,0 +1,31 @@
+pillars:
+  - id: sorting_tips
+    name: "How-to sorting tips"
+    weight: 0.18
+  - id: waste_to_income
+    name: "Waste to income stories (illustrative)"
+    weight: 0.14
+  - id: green_credits
+    name: "Green Credits explainers and rewards"
+    weight: 0.14
+  - id: how_kebay_works
+    name: "How Kebay works in 30s (per side)"
+    weight: 0.14
+  - id: recycled_products
+    name: "Recycled-product showcases"
+    weight: 0.08
+  - id: clean_town
+    name: "Clean-town / council announcements"
+    weight: 0.08
+  - id: myth_busting
+    name: "Myth-busting and quick facts"
+    weight: 0.08
+  - id: launch_teasers
+    name: "Neighborhood launch teasers and sign-up pushes"
+    weight: 0.08
+  - id: seasonal_events
+    name: "Seasonal and event hooks"
+    weight: 0.08
+rolling_window_days: 3
+min_pillar_floor: 0.03
+exploration_rate: 0.1

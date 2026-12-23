@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kebay Autoposter Dashboard</title>
+  <style>
+    :root { --primary: #1f7a4d; --secondary: #f2c94c; --bg: #0b1f14; --card: #162d20; --text: #e8f4e8; --muted: #7f9c88; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+    .app { min-height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 1rem 1.5rem; border-bottom: 1px solid #333; background: #11251a; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .nav { display: flex; gap: 1rem; align-items: center; margin-top: 0.5rem; }
+    .nav a { color: var(--muted); text-decoration: none; }
+    .nav a.active { color: var(--primary); }
+    .main { flex: 1; padding: 1.5rem; overflow: auto; }
+    .section { margin-bottom: 2rem; }
+    .card { background: var(--card); border: 1px solid #333; border-radius: 8px; padding: 1.5rem; }
+    .card h2 { margin-top: 0; font-size: 1rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .card p { margin: 0.5rem 0; }
+    .btn { display: inline-block; padding: 0.6rem 1.2rem; background: var(--primary); color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 0.875rem; }
+    .btn-secondary { background: var(--secondary); color: #000; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .input { width: 100%; padding: 0.5rem; margin: 0.5rem 0; background: #2a3e33; border: 1px solid #444; border-radius: 4px; color: var(--text); }
+    .status { padding: 0.5rem 1rem; border-radius: 4px; margin: 0.5rem 0; font-size: 0.875rem; }
+    .status-on { background: #2b3a48; color: #a8e6cf; }
+    .status-off { background: #3a2a2a; color: #ff8c42; }
+    .log { height: 200px; padding: 0.5rem; background: #0d1418; color: #a8e6cf; font-size: 0.75rem; overflow: auto; white-space: pre; }
+    .fade-in { animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+    .chip { display: inline-block; padding: 0.2rem 0.6rem; background: #2a3e33; border-radius: 4px; font-size: 0.75rem; color: var(--muted); margin: 0.1rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Kebay Autoposter</h1>
+      <div class="nav">
+        <a href="#" id="homeLink" class="active">Home</a>
+        <a href="#stats" id="statsLink">Stats</a>
+        <a href="#queue" id="queueLink">Queue</a>
+        <a href="#publish" id="publishLink">Publish</a>
+        <a href="#settings" id="settingsLink">Settings</a>
+        <button class="btn btn-secondary" id="loginBtn">Login</button>
+    <div class="row" style="margin-top: 1rem; opacity: 0.8;" id="killSwitchSection">
+      <span>Kill Switch: </span>
+      <button class="btn btn-secondary" id="pauseBtn" disabled>Pause</button>
+      <button class="btn btn-secondary" id="resumeBtn" style="display:none;" disabled>Resume</button>
+    </div>
+      </div>
+    </header>
+    <main class="main" id="mainContent">
+      <!-- Home -->
+      <section id="home" class="section fade-in">
+        <div class="card">
+          <h2>System Status</h2>
+          <div class="row">
+            <div>
+              <div>Online</div>
+              <div class="status status-on" id="onlineStatus">Checking...</div>
+            </div>
+            <div>
+              <div>Full Auto</div>
+              <div class="status" id="fullAutoStatus">—</div>
+            </div>
+          </div>
+          <div class="row" style="margin-top: 1rem;">
+            <div>Today's Posts</div>
+            <div class="status" id="todayPosts">0</div>
+            <div>/</div>
+            <div>Cap: <span id="dailyCap">6</span></div>
+          </div>
+          <div class="row" style="margin-top: 1rem;">
+            <div>Queue Depth</div>
+            <div class="status" id="queueDepth">0</div>
+          </div>
+          <div class="row" style="margin-top: 1rem;">
+            <div>Token Status</div>
+            <div class="status" id="tokenStatus">Not connected</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stats -->
+      <section id="stats" class="section fade-in" style="display:none;">
+        <div class="card">
+          <h2>Analytics Overview</h2>
+          <div class="log" id="statsLog">Loading stats...</div>
+        </div>
+      </section>
+
+      <!-- Queue -->
+      <section id="queue" class="section fade-in" style="display:none;">
+        <div class="card">
+          <h2>Job Queue</h2>
+          <div class="row">
+            <div>Pending: <span id="pendingCount">0</span></div>
+            <div>Running: <span id="runningCount">0</span></div>
+            <div>Done: <span id="doneCount">0</span></div>
+            <div>Dead: <span id="deadCount">0</span></div>
+          </div>
+          <button class="btn btn-secondary" id="refreshQueue">Refresh</button>
+          <div class="log" id="queueLog">No jobs yet.</div>
+        </div>
+      </section>
+
+      <!-- Publish -->
+      <section id="publish" class="section fade-in" style="display:none;">
+        <div class="card">
+          <h2>Publish Video</h2>
+          <div class="row">
+            <label>Dry-run mode</label>
+            <input type="checkbox" id="dryRunCheck" checked>
+          </div>
+          <div class="row" style="margin-top: 1rem;">
+            <label>Generate script first</label>
+            <button class="btn" id="genScriptBtn">Generate Script</button>
+          </div>
+          <div class="row" style="margin-top: 1rem;">
+            <label>Publish test Reel</button>
+            <button class="btn" id="publishTestBtn">Publish Test Reel</button>
+          </div>
+          <div class="row" style="margin-top: 1rem; margin-bottom: 0;">
+            <small>Check dry-run mode above to avoid actual posting.</small>
+          </div>
+          <div class="log" id="publishLog">Pending...</div>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="settings" class="section fade-in" style="display:none;">
+        <div class="card">
+          <h2>Settings</h2>
+          <div class="row">
+            <label>Max Posts Per Day</label>
+            <input type="number" id="maxPostsInput" value="6" min="1" max="50">
+          </div>
+          <div class="row" style="margin-top: 1rem;">
+            <label>Language Mix (EN/FR/PCM)</label>
+            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:0.5rem;">
+              <input type="range" id="langEN" min="0" max="100" value="50">
+              <input type="range" id="langFR" min="0" max="100" value="40">
+              <input type="range" id="langPCM" min="0" max="100" value="10">
+            </div>
+            <span>EN: <span id="langENVal">50%</span> FR: <span id="langFRVal">40%</span> PCM: <span id="langPCMVal">10%</span></span>
+          </div>
+          <button class="btn btn-secondary" id="saveSettings">Save Settings</button>
+          <div class="log" id="settingsLog">No changes saved yet.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:4010";
+
+    // Auth state
+    let loggedIn = false;
+
+    // Check auth status from cookie or session
+    async function checkAuth() {
+      try {
+        const res = await fetch(`${API_BASE}/api/health`);
+        const data = await res.json();
+        // If we get here, the server is running and we assume logged in for demo
+        loggedIn = true;
+        document.getElementById("loginBtn").textContent = "Logged in";
+        document.getElementById("loginBtn").classList.add("btn-secondary");
+        document.getElementById("loginBtn").disabled = true;
+        showSection("home");
+        loadHomeData();
+      } catch {
+        showSection("login");
+        document.getElementById("loginBtn").textContent = "Login";
+      }
+    }
+
+    function showSection(id) {
+      document.querySelectorAll(".section").forEach(s => s.style.display = "none");
+      document.getElementById(id).style.display = "block";
+      document.querySelectorAll(".nav a").forEach(a => a.classList.remove("active"));
+      event.target?.classList.add("active");
+    }
+
+    async function loadHomeData() {
+      // Online status
+      document.getElementById("onlineStatus").textContent = "Online";
+
+      // Queue stats
+      try {
+        const res = await fetch(`${API_BASE}/api/queue`);
+        const data = await res.json();
+        document.getElementById("pendingCount").textContent = data.pending || 0;
+        document.getElementById("runningCount").textContent = data.running || 0;
+        document.getElementById("doneCount").textContent = data.done || 0;
+        document.getElementById("deadCount").textContent = data.dead || 0;
+      } catch (e) {
+        document.getElementById("queueLog").textContent = "Could not load queue stats.";
+      }
+
+      // Token status
+      try {
+        const token = await (await fetch(`${API_BASE}/api/health`)).json();
+        document.getElementById("tokenStatus").textContent = token.ok ? "Connected" : "Not connected";
+      } catch {
+        document.getElementById("tokenStatus").textContent = "Not connected";
+      }
+    }
+
+    document.getElementById("refreshQueue").addEventListener("click", loadHomeData);
+
+    document.getElementById("genScriptBtn").addEventListener("async", async () => {
+      const prompt = "Create a Kebay sorting tips script in English. Hook: 'Here's how to sort your plastic waste.' CTA: 'Download the app.'";
+      const res = await fetch(`${API_BASE}/api/script/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt })
+      });
+      const data = await res.json();
+      document.getElementById("publishLog").innerHTML = `
+        <strong>Title:</strong> ${data.title}<br>
+        <strong>Language:</strong> ${data.language}<br>
+        <strong>Pillar:</strong> ${data.pillar}<br>
+        <strong>Hook:</strong> ${data.hook}<br>
+        <strong>Scenes:</strong> ${data.scenes.length} scenes<br>
+        <strong>Facts used:</strong> ${data.facts_used.join(", ")}
+      `;
+    });
+
+    document.getElementById("publishTestBtn").addEventListener("async", async () => {
+      const dryRun = document.getElementById("dryRunCheck").checked;
+      const res = await fetch(`${API_BASE}/api/publish/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRun })
+      });
+      const data = await res.json();
+      document.getElementById("publishLog").innerHTML = `
+        <strong>Video ID:</strong> ${data.videoId}<br>
+        <strong>Post ID:</strong> ${data.postId || 'dry-run'}<br>
+        <strong>AI Generated:</strong> ${data.isAiGenerated !== false ? 'yes' : 'no'}
+      `;
+      if (data.postId) {
+        alert(`Test Reel published! Post ID: ${data.postId}\n(Note: ${data.dryRun ? 'dry-run mode' : 'live'})`);
+      }
+    });
+
+    document.getElementById("maxPostsInput").addEventListener("input", (e) => {
+      document.getElementById("dailyCap").textContent = e.target.value;
+    });
+
+    document.getElementById("langEN").addEventListener("input", (e) => {
+      document.getElementById("langENVal").textContent = e.target.value + "%";
+    });
+    document.getElementById("langFR").addEventListener("input", (e) => {
+      document.getElementById("langFRVal").textContent = e.target.value + "%";
+    });
+    document.getElementById("langPCM").addEventListener("input", (e) => {
+      document.getElementById("langPCMVal").textContent = e.target.value + "%";
+    });
+
+    document.getElementById("saveSettings").addEventListener("click", async () => {
+      const en = document.getElementById("langEN").value;
+      const fr = document.getElementById("langFR").value;
+      const pcm = document.getElementById("langPCM").value;
+      // Just log; in a real app these would be saved to config
+      document.getElementById("settingsLog").textContent = `Settings saved: EN=${en}%, FR=${fr}%, PCM=${pcm}%`;
+    });
+
+    // Initialize
+    checkAuth();
+
+    // Kill switch handlers
+    let isPaused = false;
+    async function togglePause() {
+      isPaused = !isPaused;
+      if (isPaused) {
+        setPaused(true);
+        document.getElementById("pauseBtn").disabled = true;
+        document.getElementById("resumeBtn").disabled = false;
+        document.getElementById("publishTestBtn").disabled = true;
+        document.getElementById("publishLog").textContent = "⏸️ System paused - kill switch active";
+      } else {
+        setPaused(false);
+        document.getElementById("pauseBtn").disabled = false;
+        document.getElementById("resumeBtn").disabled = true;
+        document.getElementById("publishTestBtn").disabled = false;
+        document.getElementById("publishLog").textContent = "▶️ System resumed";
+      }
+    }
+    document.getElementById("pauseBtn").addEventListener("click", togglePause);
+    document.getElementById("resumeBtn").addEventListener("click", togglePause);
+
+    // Initialize kill switch UI from server
+    async function updateKillSwitchUI() {
+      try {
+        const res = await fetch(`${API_BASE}/api/kill-switch`);
+        const data = await res.json();
+        isPaused = data.isPaused;
+        if (isPaused) {
+          document.getElementById("pauseBtn").disabled = true;
+          document.getElementById("resumeBtn").disabled = false;
+          document.getElementById("publishTestBtn").disabled = true;
+        } else {
+          document.getElementById("pauseBtn").disabled = false;
+          document.getElementById("resumeBtn").disabled = true;
+          document.getElementById("publishTestBtn").disabled = false;
+        }
+      } catch {
+        // If endpoint doesn't exist yet, default to unpaused
+      }
+    }
+    setInterval(updateKillSwitchUI, 5000);
+
+    // Initialize
+    checkAuth();
+  </script>
+</body></html>

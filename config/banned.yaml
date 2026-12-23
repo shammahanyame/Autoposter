@@ -1,0 +1,23 @@
+banned_topics:
+  - politics
+  - religion
+  - ethnic or tribal content
+  - attacks on individuals or businesses
+  - health claims
+  - legal claims
+  - fake statistics
+  - fake testimonials
+  - fabricated user names
+  - fake endorsements
+banned_phrases:
+  - "guaranteed"
+  - "cures"
+  - "100% effective"
+  - "doctor recommends"
+  - "government approved"
+moderation_rules:
+  - "No real person's likeness."
+  - "No logos of other brands."
+  - "No stereotypes about Cameroonian communities."
+  - "All stories framed as illustration/scenario."
+  - "No claims absent from kebay_facts.yaml."

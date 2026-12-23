@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.local
+*.token
+tokens/
+
+# Data and generated media
+data/
+media/
+rejected/
+logs/
+
+# Node
+node_modules/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
+PAUSE
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,26 @@
+colors:
+  primary: "#1F7A4D"
+  secondary: "#F2C94C"
+  accent: "#2D9CDB"
+  background: "#0B1F14"
+  text: "#FFFFFF"
+logo_path: "assets/logo.png"
+tagline: "let's recycle"
+fonts:
+  heading: "Montserrat-Bold"
+  body: "Inter-Regular"
+cta_urls:
+  demo: "https://expo.dev/accounts/kebay/projects/kebay"
+  play_store: ""
+hashtags:
+  - "#Kebay"
+  - "#LetsRecycle"
+  - "#Cameroon"
+  - "#Bamenda"
+  - "#Yaounde"
+  - "#Douala"
+  - "#WasteToWealth"
+  - "#GreenCredits"
+ai_disclosure_tag: "AI-generated"
+intro_seconds: 1.5
+outro_seconds: 2.5

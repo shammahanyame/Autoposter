@@ -1,0 +1,26 @@
+# Only facts listed here may appear as product claims in generated scripts.
+facts:
+  - id: three_sides
+    text: "Kebay is a three-sided waste management marketplace: households, waste collectors, and recycling companies."
+  - id: council_side
+    text: "Verified councils can post town cleanliness and announcement content."
+  - id: social_posts
+    text: "Users can create a social-style post from a photo with 'Find a buyer' or 'Request a waste collector'."
+  - id: ai_classification
+    text: "Kebay classifies waste from a smartphone photo using AI."
+  - id: green_credits
+    text: "Users earn Green Credits as rewards for recycling."
+  - id: payments
+    text: "Payments are supported via MTN MoMo and Orange Money."
+  - id: proximity
+    text: "Google Maps proximity matching helps find the nearest collector or buyer."
+  - id: chat_ratings
+    text: "The app includes chat, ratings, order status, and verification badges."
+  - id: tagline
+    text: "Kebay's tagline is 'let's recycle'."
+  - id: launch_plan
+    text: "Kebay launches all three sides at once in one neighborhood, starting in Bamenda, then Yaounde and Douala."
+  - id: demo_link
+    text: "A demo is available at https://expo.dev/accounts/kebay/projects/kebay."
+  - id: waste_types
+    text: "Common waste types include plastic, organic, metal, glass, and e-waste."

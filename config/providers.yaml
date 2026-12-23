@@ -1,0 +1,75 @@
+providers:
+  - id: wan-local
+    kind: generative
+    enabled: false
+    priority: 1
+    max_seconds: 6
+    daily_quota: 100
+    cooldown_seconds: 0
+    notes: "Self-hosted Wan 2.x via optional Python worker. Enable when GPU/worker available."
+  - id: ltx-hf-space
+    kind: generative
+    enabled: false
+    priority: 2
+    max_seconds: 6
+    daily_quota: 20
+    cooldown_seconds: 60
+    notes: "Hugging Face Space / Inference endpoint for LTX-Video. Requires HF_TOKEN."
+  - id: cogvideox-hf
+    kind: generative
+    enabled: false
+    priority: 3
+    max_seconds: 6
+    daily_quota: 20
+    cooldown_seconds: 60
+    notes: "Hugging Face Inference for CogVideoX."
+  - id: fal-ltx
+    kind: generative
+    enabled: false
+    priority: 4
+    max_seconds: 6
+    daily_quota: 50
+    cooldown_seconds: 10
+    notes: "fal.ai free trial credits. Requires FAL_API_KEY."
+  - id: replicate
+    kind: generative
+    enabled: false
+    priority: 5
+    max_seconds: 6
+    daily_quota: 20
+    cooldown_seconds: 30
+    notes: "Replicate trial credits. Requires REPLICATE_API_TOKEN."
+  - id: stability
+    kind: generative
+    enabled: false
+    priority: 6
+    max_seconds: 4
+    daily_quota: 25
+    cooldown_seconds: 10
+    notes: "Stability free credits. Requires STABILITY_API_KEY."
+  - id: pexels
+    kind: stock
+    enabled: true
+    priority: 10
+    max_seconds: 15
+    daily_quota: 200
+    cooldown_seconds: 1
+    notes: "Free stock footage. Requires PEXELS_API_KEY."
+  - id: pixabay
+    kind: stock
+    enabled: true
+    priority: 11
+    max_seconds: 15
+    daily_quota: 100
+    cooldown_seconds: 1
+    notes: "Free stock footage. Requires PIXABAY_API_KEY."
+  - id: deterministic
+    kind: deterministic
+    enabled: true
+    priority: 99
+    max_seconds: 60
+    daily_quota: 10000
+    cooldown_seconds: 0
+    notes: "Always-available FFmpeg-built fallback (text cards, Ken Burns)."
+default_provider_timeout_ms: 120000
+health_check_interval_minutes: 15
