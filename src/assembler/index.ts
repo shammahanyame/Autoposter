@@ -4,10 +4,12 @@ import * as path from "node:path";
 
 export interface VideoAssemblyRequest {
   clipPath: string;
+  clipPaths?: string[];
   voiceoverPath: string;
   hook: string;
   cta: string;
   outputPath: string;
+  scenes?: Array<{ voiceover: string; on_screen_text?: string; duration_s: number }>;
 }
 
 export interface VideoAssemblyResult {
@@ -23,6 +25,35 @@ const FONT = "C\\:/Windows/Fonts/arial.ttf";
 export function safeText(t: string): string {
   // Preserve letters (including accents), numbers, spaces, and basic punctuation
   return t.replace(/[^\p{L}\p{N} ,.!?'\u00C0-\u024F]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+export interface SceneOffset {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export function computeSceneOffsets(
+  scenes: Array<{ voiceover: string; on_screen_text?: string; duration_s: number }>,
+): SceneOffset[] {
+  let t = 0;
+  return scenes.map((s) => {
+    const dur = s.duration_s && s.duration_s > 0 ? s.duration_s : 4;
+    const start = t;
+    const end = t + dur;
+    t = end;
+    return { start, end, text: s.on_screen_text || s.voiceover };
+  });
+}
+
+export function buildCaptionFilters(
+  scenes: Array<{ voiceover: string; on_screen_text?: string; duration_s: number }>,
+): string[] {
+  const offsets = computeSceneOffsets(scenes);
+  return offsets.map((o) => {
+    const text = safeText(o.text).replace(/'/g, "\'");
+    return `drawtext=text='${text}':fontfile='${FONT}':fontsize=40:fontcolor=white:x=(w-text_w)/2:y=h*0.7:box=1:boxcolor=black@0.6:boxborderw=4:enable='between(t,${o.start},${o.end})'`;
+  });
 }
 
 // Get audio duration using ffprobe
@@ -56,11 +87,23 @@ function getVideoDuration(videoPath: string): number {
 }
 
 export async function assembleVideo(req: VideoAssemblyRequest): Promise<VideoAssemblyResult> {
-  const { clipPath, voiceoverPath, hook, cta, outputPath } = req;
+  const { voiceoverPath, hook, cta, outputPath, scenes } = req;
   const width = 1080;
   const height = 1920;
-  const hookText = safeText(hook).replace(/'/g, "\\'");
-  const ctaText = safeText(cta).replace(/'/g, "\\'");
+  const hookText = safeText(hook).replace(/'/g, "\'");
+  const ctaText = safeText(cta).replace(/'/g, "\'");
+
+  // Resolve base clip path: concatenate per-scene clips when provided
+  const clipPaths = req.clipPaths && req.clipPaths.length > 0 ? req.clipPaths : (req.clipPath ? [req.clipPath] : []);
+  let baseClipPath = clipPaths.length > 0 ? clipPaths[0] : req.clipPath;
+  if (clipPaths.length > 1) {
+    const listPath = outputPath.replace(/\.mp4$/, "_concat.txt");
+    const combinedPath = outputPath.replace(/\.mp4$/, "_combined.mp4");
+    const listContent = clipPaths.map((p) => `file '${p.replace(/'/g, "'\''")}'`).join("\n");
+    fs.writeFileSync(listPath, listContent);
+    execFileSync("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", combinedPath], { stdio: "pipe" });
+    baseClipPath = combinedPath;
+  }
 
   // Get audio duration to match video
   const audioDur = voiceoverPath && fs.existsSync(voiceoverPath) && fs.statSync(voiceoverPath).size > 0
@@ -74,9 +117,9 @@ export async function assembleVideo(req: VideoAssemblyRequest): Promise<VideoAss
 
     // Input clip (loop if needed to match audio duration)
     if (audioDur > 0) {
-      args.push("-stream_loop", "-1", "-i", clipPath);
+      args.push("-stream_loop", "-1", "-i", baseClipPath);
     } else {
-      args.push("-i", clipPath);
+      args.push("-i", baseClipPath);
     }
 
     // Input audio
@@ -86,11 +129,13 @@ export async function assembleVideo(req: VideoAssemblyRequest): Promise<VideoAss
       args.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");
     }
 
-    // Build filter: scale video, add hook text at top, cta at bottom
+    // Build filter: scale video, add hook text at top, timed scene captions, cta at bottom
+    const captionFilters = scenes && scenes.length > 0 ? buildCaptionFilters(scenes) : [];
     const filters = [
       `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
       `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
       `drawtext=text='${hookText}':fontfile='${FONT}':fontsize=48:fontcolor=white:x=(w-text_w)/2:y=120:box=1:boxcolor=black@0.5:boxborderw=4`,
+      ...captionFilters,
       `drawtext=text='${ctaText}':fontfile='${FONT}':fontsize=36:fontcolor=white:x=(w-text_w)/2:y=h-120:box=1:boxcolor=black@0.5:boxborderw=4`,
     ];
 

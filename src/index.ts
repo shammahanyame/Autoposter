@@ -120,27 +120,32 @@ async function runOneCycle(): Promise<{ ok: boolean; reason?: string }> {
     nowMs(),
   );
 
-  // 4. Generate video clip
+  // 4. Generate video clip(s) - one per scene for different footage
   const totalDur = Math.max(15, Math.min(60, script.scenes.reduce((s, sc) => s + (sc.duration_s || 4), 0)));
-  const sceneReq: SceneRequest = {
-    pillar: script.pillar,
-    language: script.language,
-    hook: script.hook,
-    visualPrompt: script.scenes[0]?.visual_prompt ?? script.hook,
-    durationS: totalDur,
-    cta: script.cta,
-    aspect: ["1080", "1920"],
-  };
-
-  const gen = await generateWithFailover(sceneReq);
-  if (!gen.result) {
-    throw new Error("video generation returned no result");
+  const clipPaths: string[] = [];
+  let providerId = "deterministic";
+  for (const sc of script.scenes) {
+    const sceneReq: SceneRequest = {
+      pillar: script.pillar,
+      language: script.language,
+      hook: script.hook,
+      visualPrompt: sc.visual_prompt ?? script.hook,
+      durationS: sc.duration_s && sc.duration_s > 0 ? sc.duration_s : 4,
+      cta: script.cta,
+      aspect: ["1080", "1920"],
+    };
+    const gen = await generateWithFailover(sceneReq);
+    if (!gen.result) {
+      throw new Error("video generation returned no result");
+    }
+    clipPaths.push(gen.result.filePath);
+    providerId = gen.result.providerId;
+    validateVideo(gen.result.filePath);
   }
-  const clipPath = gen.result.filePath;
-  const providerId = gen.result.providerId;
-
-  // Quality gate: reject empty/silent/wrong-sized clips (fail loudly)
-  validateVideo(clipPath);
+  if (clipPaths.length === 0) {
+    throw new Error("no scene clips generated");
+  }
+  const clipPath = clipPaths[0];
 
   // 5. Voiceover
   const voiceoverText = script.scenes.map((s) => s.voiceover).join(" ");
@@ -154,7 +159,7 @@ async function runOneCycle(): Promise<{ ok: boolean; reason?: string }> {
   // 6. Assemble + brand + AI disclosure
   const brandedPath = path.join(MEDIA_DIR, `branded_${scriptId}.mp4`);
   const finalPath = path.join(MEDIA_DIR, `final_${scriptId}.mp4`);
-  await assembleVideo({ clipPath, voiceoverPath, hook: script.hook, cta: script.cta, outputPath: brandedPath });
+  await assembleVideo({ clipPath, clipPaths, voiceoverPath, hook: script.hook, cta: script.cta, outputPath: brandedPath, scenes: script.scenes });
   await addAIDisclosure(brandedPath, finalPath);
   // Quality gate: the final video must have video + audio, 1080x1920, non-zero duration
   validateVideo(finalPath, { requireAudio: true, expectedWidth: 1080, expectedHeight: 1920 });
