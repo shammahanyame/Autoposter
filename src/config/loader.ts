@@ -19,7 +19,7 @@ export const AppConfigSchema = z.object({
   max_posts_per_day_ceiling: z.number().int().positive(),
   full_auto: z.boolean(),
   approval_required: z.boolean(),
-  language_mix: z.record(z.number().min(0).max(1)),
+  language_mix: z.record(z.string(), z.number().min(0).max(1)),
   posting_windows: z.array(z.object({ start: z.string(), weight: z.number() })),
   min_gap_minutes: z.number().int().nonnegative(),
   max_gap_minutes: z.number().int().nonnegative(),
@@ -72,11 +72,11 @@ export const ProvidersConfigSchema = z.object({
 export type ProvidersConfig = z.infer<typeof ProvidersConfigSchema>;
 
 export const BrandConfigSchema = z.object({
-  colors: z.record(z.string()),
+  colors: z.record(z.string(), z.string()),
   logo_path: z.string(),
   tagline: z.string(),
-  fonts: z.record(z.string()),
-  cta_urls: z.record(z.string()),
+  fonts: z.record(z.string(), z.string()),
+  cta_urls: z.record(z.string(), z.string()),
   hashtags: z.array(z.string()),
   ai_disclosure_tag: z.string(),
   intro_seconds: z.number().nonnegative(),
