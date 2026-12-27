@@ -36,6 +36,10 @@ export async function ensureKebayFacts(): Promise<KebayFacts> {
   return kebayFactsCache;
 }
 
+export function usableFactIds(facts: KebayFacts): string[] {
+  return facts.facts.filter((f) => f.status !== "unconfirmed").map((f) => f.id);
+}
+
 export function ensureBannedConfigSync(): BannedConfig {
   if (!bannedConfigCache) bannedConfigCache = loadBannedConfig();
   return bannedConfigCache;
@@ -71,7 +75,7 @@ export async function generateScriptFromPrompt(prompt: string, opts: { systemPro
   const validated = ScriptSchema.parse(parsed) as z.infer<typeof ScriptSchema> & { hash?: string };
   // Load facts gate
   const facts = await ensureKebayFacts();
-  const factIds = new Set(facts.facts.map((f) => f.id));
+  const factIds = new Set(usableFactIds(facts));
   validated.facts_used = (validated.facts_used as string[]).filter((f) => factIds.has(f));
   if (validated.facts_used.length === 0) {
     throw new Error("Script rejected: no valid facts_used from kebay_facts.yaml");
@@ -107,7 +111,7 @@ export async function generateFallbackScript(plan: {
   title: string;
 }): Promise<ScriptData> {
   const facts = await ensureKebayFacts();
-  const factIds = facts.facts.map((f) => f.id);
+  const factIds = usableFactIds(facts);
   const usedFacts = factIds.slice(0, 1);
   const lang = plan.language;
   const ctaText =
@@ -164,7 +168,7 @@ export async function generateFallbackScript(plan: {
 export async function systemPrompt(): Promise<string> {
   const facts = await ensureKebayFacts();
   const banned = ensureBannedConfigSync();
-  const factList = facts.facts.map((f) => f.id + ":" + f.text).join(", ");
+  const factList = facts.facts.filter((f) => f.status !== "unconfirmed").map((f) => f.id + ":" + f.text).join(", ");
   const bannedPhrases = banned.banned_phrases.join(", ");
   return `Generate a Kebay social-media video script. Language: English, French, or Pidgin.
 Content pillars (pick ONE): what Kebay is; how it works for households; for waste collectors; for recycling companies; for councils; one feature at a time; launch news.
