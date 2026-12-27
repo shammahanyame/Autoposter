@@ -6,7 +6,7 @@ import dotenv from "dotenv";
 dotenv.config();
 import { childLogger } from "../logging/logger.js";
 import { setToken, getToken } from "../db/tokens.js";
-import { getPageId, getPageToken, buildLoginUrl, completeOAuthFlow, isConnected, getPageName } from "../facebook/oauth.js";
+import { getPageId, getPageToken, buildLoginUrl, completeOAuthFlow, isConnected, getPageName, startPageSelection, getPendingPages, finishPageSelection } from "../facebook/oauth.js";
 import { enqueue, queueStats } from "../queue/queue.js";
 import { generateScriptFromPrompt, systemPrompt } from "../pipeline/script-generator.js";
 import { publishReel } from "../facebook/client.js";
@@ -120,10 +120,42 @@ fastify.get("/auth/facebook/callback", async (request, reply) => {
     const appId = process.env.META_APP_ID!;
     const appSecret = process.env.META_APP_SECRET!;
     const redirectUri = process.env.META_REDIRECT_URI ?? `http://${SERVER_HOST}:${SERVER_PORT}/auth/facebook/callback`;
-    const { pageId, pageName } = await completeOAuthFlow({ appId, appSecret, code, redirectUri });
-    reply.code(302).header("Location", "/").send();
+    const { selectionId, pages } = await startPageSelection(appId, appSecret, code, redirectUri);
+    if (pages.length === 1) {
+      finishPageSelection(selectionId, pages[0].id);
+      reply.code(302).header("Location", "/").send();
+      return;
+    }
+    reply.setCookie("kebay_page_selection", selectionId, { path: "/", httpOnly: true });
+    reply.code(302).header("Location", "/auth/facebook/select-page").send();
   } catch (e: any) {
     reply.code(500).send(`OAuth error: ${e.message}`);
+  }
+});
+
+fastify.get("/auth/facebook/select-page", async (request, reply) => {
+  const selectionId = request.cookies?.kebay_page_selection;
+  const pages = selectionId ? getPendingPages(selectionId) : null;
+  if (!selectionId || !pages) {
+    reply.code(400).send("No pending page selection");
+    return;
+  }
+  const options = pages.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+  const html = `<!doctype html><html><body><h1>Choose a Facebook Page</h1><select id="pageSel">${options}</select><button id="connectBtn">Connect</button><script>document.getElementById("connectBtn").onclick=async()=>{const pageId=document.getElementById("pageSel").value;const r=await fetch("/auth/facebook/select-page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pageId})});if(r.ok)window.location="/";else alert(await r.text());};</script></body></html>`;
+  reply.header("Content-Type", "text/html").send(html);
+});
+
+fastify.post("/auth/facebook/select-page", async (request, reply) => {
+  const selectionId = request.cookies?.kebay_page_selection;
+  const body = request.body as any;
+  const pageId = body?.pageId;
+  if (!selectionId || !pageId) { reply.code(400).send("Missing selection or page"); return; }
+  try {
+    finishPageSelection(selectionId, pageId);
+    reply.clearCookie("kebay_page_selection", { path: "/" });
+    reply.code(302).header("Location", "/").send();
+  } catch (e: any) {
+    reply.code(500).send(`Selection error: ${e.message}`);
   }
 });
 

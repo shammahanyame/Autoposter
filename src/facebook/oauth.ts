@@ -113,3 +113,45 @@ export function getPageName(): string | null {
 export function isConnected(): boolean {
   return !!getPageToken() && !!getPageId();
 }
+
+import { randomUUID } from "node:crypto";
+
+const pendingSelections = new Map<string, { userToken: string; pages: PageInfo[] }>();
+
+export async function startPageSelection(
+  appId: string,
+  appSecret: string,
+  code: string,
+  redirectUri: string,
+): Promise<{ selectionId: string; pages: PageInfo[] }> {
+  const short = await exchangeCodeForShortLivedToken(appId, appSecret, code, redirectUri);
+  const { token: longUser } = await exchangeForLongLivedUserToken(appId, appSecret, short);
+  const pages = await listPages(longUser);
+  if (pages.length === 0) throw new Error("No Pages found for this user");
+  const selectionId = randomUUID();
+  pendingSelections.set(selectionId, { userToken: longUser, pages });
+  return { selectionId, pages };
+}
+
+export function getPendingPages(selectionId: string): PageInfo[] | null {
+  return pendingSelections.get(selectionId)?.pages ?? null;
+}
+
+export function finishPageSelection(
+  selectionId: string,
+  pageId: string,
+): { pageId: string; pageName: string } {
+  const entry = pendingSelections.get(selectionId);
+  if (!entry) throw new Error("No pending page selection");
+  const page = entry.pages.find((p) => p.id === pageId);
+  if (!page) throw new Error("Page not found in pending selection");
+  if (!page.tasks.includes("CREATE_CONTENT")) {
+    throw new Error(`Page ${page.name} lacks CREATE_CONTENT task`);
+  }
+  setToken("facebook_user_long", entry.userToken);
+  setToken("facebook_page_id", page.id);
+  setToken("facebook_page_name", page.name);
+  setToken("facebook_page_token", page.accessToken);
+  pendingSelections.delete(selectionId);
+  return { pageId: page.id, pageName: page.name };
+}
