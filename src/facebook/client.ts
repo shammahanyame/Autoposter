@@ -54,9 +54,14 @@ async function waitForReelProcessing(videoId: string, token: string, timeoutMs =
     }
     const status = json?.status ?? {};
     const videoStatus = status.video_status ?? status?.video_status;
-    if (videoStatus === "ready") return;
-    if (videoStatus === "error" || videoStatus === "upload_failed") {
+    const publishingStatus = status?.publishing_phase?.status;
+    const publishStatus = status?.publishing_phase?.publish_status;
+    if (videoStatus === "ready" || publishingStatus === "completed" || publishStatus === "published") return;
+    if (videoStatus === "error" || videoStatus === "upload_failed" || videoStatus === "expired") {
       throw new FacebookError(`reel processing failed: ${JSON.stringify(status)}`, undefined, res.status);
+    }
+    if (publishingStatus === "error") {
+      throw new FacebookError(`reel publishing failed: ${JSON.stringify(status)}`, undefined, res.status);
     }
     if (Date.now() > deadline) {
       throw new FacebookError(`timed out waiting for reel ${videoId} to process`, undefined, undefined);
@@ -105,6 +110,7 @@ export async function publishReel(opts: ReelPublishOptions): Promise<PublishResu
     method: "POST",
     headers: {
       Authorization: `OAuth ${token}`,
+      "Content-Type": "application/octet-stream",
       offset: "0",
       file_size: String(stat.size),
     },
@@ -114,9 +120,6 @@ export async function publishReel(opts: ReelPublishOptions): Promise<PublishResu
     const text = await uploadRes.text();
     throw new FacebookError(`upload failed: ${text}`, undefined, uploadRes.status);
   }
-
-  // Wait for Meta to finish processing the uploaded file before publishing
-  await waitForReelProcessing(videoId, token);
 
   // Phase 3: finish & publish
   const finishBody: Record<string, unknown> = {
@@ -134,6 +137,9 @@ export async function publishReel(opts: ReelPublishOptions): Promise<PublishResu
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(finishBody),
   });
+
+  // After publishing, poll until Meta finishes processing/publishing.
+  await waitForReelProcessing(videoId, token);
 
   // Read back the published reel id
   let postId: string | undefined;
