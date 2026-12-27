@@ -108,7 +108,7 @@ export function validateVideo(filePath: string, opts: VideoQualityOptions = {}):
   if (requireAudio && !q.hasAudioStream) {
     throw new Error(`Quality check failed: no audio stream in ${filePath}`);
   }
-  if (q.hasAudioStream && audioIsSilent(filePath)) {
+  if (requireAudio && q.hasAudioStream && audioIsSilent(filePath)) {
     throw new Error(`Quality check failed: audio is silent in ${filePath}`);
   }
 

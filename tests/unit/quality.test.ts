@@ -31,8 +31,11 @@ describe("quality gate", () => {
   it("rejects an empty file", () => {
     expect(() => validateVideo(emptyPath)).toThrow(/empty/);
   });
-  it("rejects silent audio", () => {
-    expect(() => validateVideo(silentAudioPath)).toThrow(/audio is silent/);
+  it("rejects silent audio when audio is required", () => {
+    expect(() => validateVideo(silentAudioPath, { requireAudio: true })).toThrow(/audio is silent/);
+  });
+  it("accepts a silent-audio clip when audio is not required", () => {
+    expect(() => validateVideo(silentAudioPath)).not.toThrow();
   });
   it("accepts video with non-silent audio", () => {
     expect(() => validateVideo(toneAudioPath)).not.toThrow();
