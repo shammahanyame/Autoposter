@@ -10,6 +10,8 @@ import { getPageId, getPageToken, buildLoginUrl, completeOAuthFlow, isConnected,
 import { enqueue, queueStats } from "../queue/queue.js";
 import { generateScriptFromPrompt, systemPrompt } from "../pipeline/script-generator.js";
 import { publishReel } from "../facebook/client.js";
+import { listPendingVideos, approveVideo, rejectVideo } from "../publisher/approve.js";
+import { getDb } from "../db/db.js";
 import * as analytics from "../analytics/index.js";
 import { isPaused, setPaused } from "../scheduler/index.js";
 import { execFileSync } from "node:child_process";
@@ -180,6 +182,41 @@ fastify.post("/api/publish/test", async (request, reply) => {
   } catch (e: any) {
     return reply.code(500).send(`Publish error: ${e.message}`);
   }
+});
+
+// API: list pending videos (preview)
+fastify.get("/api/videos/pending", async (request, reply) => {
+  try { return listPendingVideos(); } catch (e: any) { return reply.code(500).send(e?.message ?? "error"); }
+});
+
+// API: get a single video (preview metadata)
+fastify.get("/api/videos/:id", async (request, reply) => {
+  try {
+    const id = (request.params as any).id;
+    const row = getDb().prepare("SELECT * FROM videos WHERE id = ?").get(id);
+    if (!row) return reply.code(404).send("not found");
+    return row;
+  } catch (e: any) { return reply.code(500).send(e?.message ?? "error"); }
+});
+
+// API: approve a pending video (publishes it)
+fastify.post("/api/videos/:id/approve", async (request, reply) => {
+  try {
+    const id = (request.params as any).id;
+    const body = (request.body as any) ?? {};
+    const res = await approveVideo(id, { dryRun: body?.dryRun });
+    return res;
+  } catch (e: any) { return reply.code(500).send(e?.message ?? "error"); }
+});
+
+// API: reject a pending video
+fastify.post("/api/videos/:id/reject", async (request, reply) => {
+  try {
+    const id = (request.params as any).id;
+    const body = (request.body as any) ?? {};
+    rejectVideo(id, body?.reason);
+    return { ok: true };
+  } catch (e: any) { return reply.code(500).send(e?.message ?? "error"); }
 });
 
 // Analytics routes (keep)
