@@ -89,7 +89,7 @@ export function validateEnvironment(): { valid: boolean; warnings: string[] } {
 /** Run security scan on generated content */
 export function scanContentForSecurity(
   script: string,
-  videoPath: string
+  videoPath?: string
 ): { safe: boolean; issues: string[] } {
   const issues: string[] = [];
 
@@ -109,18 +109,20 @@ export function scanContentForSecurity(
     }
   });
 
-  // Check video file exists and has reasonable size
-  try {
-    const stat = fs.statSync(videoPath);
-    if (stat.size === 0) {
-      issues.push("Video file is empty");
+  // Check video file exists and has reasonable size (only if a path is provided)
+  if (videoPath) {
+    try {
+      const stat = fs.statSync(videoPath);
+      if (stat.size === 0) {
+        issues.push("Video file is empty");
+      }
+      if (stat.size > 100 * 1024 * 1024) {
+        // 100MB limit
+        issues.push("Video file exceeds 100MB size limit");
+      }
+    } catch {
+      issues.push("Video file not found");
     }
-    if (stat.size > 100 * 1024 * 1024) {
-      // 100MB limit
-      issues.push("Video file exceeds 100MB size limit");
-    }
-  } catch {
-    issues.push("Video file not found");
   }
 
   return {

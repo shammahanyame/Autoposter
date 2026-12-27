@@ -2,11 +2,13 @@ import { VideoProvider, SceneRequest, SceneResult } from "./types.js";
 import { deterministicProvider } from "./deterministic.js";
 import { pexelsProvider } from "./pexels.js";
 import { pixabayProvider } from "./pixabay.js";
+import { falProvider } from "./fal.js";
 
 export type ProviderStatus = "available" | "exhausted" | "unhealthy" | "disabled";
 
 // Provider registry - ordered by priority (lower = higher priority)
 const providerRegistry: VideoProvider[] = [
+  falProvider,
   pexelsProvider,
   pixabayProvider,
   deterministicProvider,
@@ -118,4 +120,4 @@ export async function generateWithFailover(
 }
 
 // Export all providers and router functions
-export { pexelsProvider, pixabayProvider, deterministicProvider };
+export { pexelsProvider, pixabayProvider, deterministicProvider, falProvider };

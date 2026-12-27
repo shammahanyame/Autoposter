@@ -40,6 +40,7 @@ export interface VideoProvider {
   cooldownSeconds: number;
   enabled: boolean;
   priority: number;
+  label?: string;
 
   getQuota(): Promise<{ remaining: number; resetsAt?: Date }>;
   healthCheck(): Promise<boolean>;

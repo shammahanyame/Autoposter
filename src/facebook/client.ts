@@ -38,6 +38,33 @@ export class FacebookError extends Error {
   }
 }
 
+async function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// Poll the reel status until Meta reports it is ready (or fails).
+// The finish step must only run after the uploaded file is processed.
+async function waitForReelProcessing(videoId: string, token: string, timeoutMs = 60000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const res = await fetch(`${GRAPH}/${API_VERSION}/${videoId}?fields=id,status&access_token=${encodeURIComponent(token)}`);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new FacebookError(`reel status check failed: ${res.status} ${res.statusText}`, undefined, res.status);
+    }
+    const status = json?.status ?? {};
+    const videoStatus = status.video_status ?? status?.video_status;
+    if (videoStatus === "ready") return;
+    if (videoStatus === "error" || videoStatus === "upload_failed") {
+      throw new FacebookError(`reel processing failed: ${JSON.stringify(status)}`, undefined, res.status);
+    }
+    if (Date.now() > deadline) {
+      throw new FacebookError(`timed out waiting for reel ${videoId} to process`, undefined, undefined);
+    }
+    await sleep(2000);
+  }
+}
+
 export async function healthCheck(): Promise<{ ok: boolean; reason?: string }> {
   const token = getPageToken();
   const pageId = getPageId();
@@ -80,7 +107,6 @@ export async function publishReel(opts: ReelPublishOptions): Promise<PublishResu
       Authorization: `OAuth ${token}`,
       offset: "0",
       file_size: String(stat.size),
-      "Content-Type": "application/octet-stream",
     },
     body: fileBuffer,
   });
@@ -88,6 +114,9 @@ export async function publishReel(opts: ReelPublishOptions): Promise<PublishResu
     const text = await uploadRes.text();
     throw new FacebookError(`upload failed: ${text}`, undefined, uploadRes.status);
   }
+
+  // Wait for Meta to finish processing the uploaded file before publishing
+  await waitForReelProcessing(videoId, token);
 
   // Phase 3: finish & publish
   const finishBody: Record<string, unknown> = {
@@ -100,22 +129,14 @@ export async function publishReel(opts: ReelPublishOptions): Promise<PublishResu
   if (opts.isAiGenerated) finishBody.is_ai_generated = true;
   if (opts.thumbOffset !== undefined) finishBody.thumb_offset = opts.thumbOffset;
 
-  const finishRes = await graphFetch(`/${pageId}/video_reels`, {
+  await graphFetch(`/${pageId}/video_reels`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(finishBody),
   });
 
-  // Verify live by reading back
+  // Read back the published reel id
   let postId: string | undefined;
-  try {
-    const statusRes = await graphFetch(`/${videoId}?fields=status,id`, { method: "GET" });
-    // append token via query since graphFetch doesn't add it; redo manually
-    void statusRes;
-  } catch {
-    // ignore
-  }
-  // read back with token
   try {
     const r = await fetch(`${GRAPH}/${API_VERSION}/${videoId}?fields=id,status&access_token=${encodeURIComponent(token)}`);
     const j = await r.json();

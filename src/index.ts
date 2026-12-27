@@ -6,6 +6,7 @@ import { getDb, closeDb } from "./db/db.js";
 import { childLogger } from "./logging/logger.js";
 import { isPaused, setPaused } from "./scheduler/index.js";
 import { planContent } from "./pipeline/content-planner.js";
+import { loadAppConfig } from "./config/loader.js";
 import {
   generateScriptFromPrompt,
   generateFallbackScript,
@@ -15,7 +16,8 @@ import {
 import { generateWithFailover } from "./providers/router.js";
 import type { SceneRequest } from "./providers/types.js";
 import { textToSpeech } from "./tts/index.js";
-import { addBranding, addAIDisclosure } from "./assembler/index.js";
+import { assembleVideo, addAIDisclosure } from "./assembler/index.js";
+import { validateVideo } from "./quality/index.js";
 import { publishVideo } from "./publisher/index.js";
 import { uuid, nowMs, sha256 } from "./lib/util.js";
 
@@ -81,7 +83,7 @@ async function runOneCycle(): Promise<{ ok: boolean; reason?: string }> {
   let script: ScriptData;
   const prompt = `Plan: pillar=${plan.pillar}, language=${plan.language}, format=${plan.format}, hook seed="${plan.hook}", cta=${plan.cta}, title seed="${plan.title}". Generate a full script JSON.`;
   try {
-    script = await generateScriptFromPrompt(prompt, { systemPrompt: systemPrompt() });
+    script = await generateScriptFromPrompt(prompt, { systemPrompt: await systemPrompt() });
   } catch (err) {
     log.warn({ err: (err as Error).message }, "LLM script generation failed; using fallback");
     script = await generateFallbackScript({
@@ -132,32 +134,48 @@ async function runOneCycle(): Promise<{ ok: boolean; reason?: string }> {
 
   const gen = await generateWithFailover(sceneReq);
   if (!gen.result) {
-    log.error("video generation returned no result");
-    return { ok: false, reason: "no_video" };
+    throw new Error("video generation returned no result");
   }
   const clipPath = gen.result.filePath;
   const providerId = gen.result.providerId;
+
+  // Quality gate: reject empty/silent/wrong-sized clips (fail loudly)
+  validateVideo(clipPath);
 
   // 5. Voiceover
   const voiceoverText = script.scenes.map((s) => s.voiceover).join(" ");
   const voiceoverPath = path.join(MEDIA_DIR, `vo_${scriptId}.mp3`);
   const voice = script.language === "fr" ? "fr" : script.language === "pcm" ? "pcm" : "en";
   await textToSpeech({ text: voiceoverText, voice: voice as any, outputPath: voiceoverPath });
+  if (!fs.existsSync(voiceoverPath) || fs.statSync(voiceoverPath).size === 0) {
+    throw new Error(`Voiceover file missing or empty: ${voiceoverPath}`);
+  }
 
   // 6. Assemble + brand + AI disclosure
   const brandedPath = path.join(MEDIA_DIR, `branded_${scriptId}.mp4`);
   const finalPath = path.join(MEDIA_DIR, `final_${scriptId}.mp4`);
-  await addBranding(clipPath, script.hook, script.cta, brandedPath);
+  await assembleVideo({ clipPath, voiceoverPath, hook: script.hook, cta: script.cta, outputPath: brandedPath });
   await addAIDisclosure(brandedPath, finalPath);
+  // Quality gate: the final video must have video + audio, 1080x1920, non-zero duration
+  validateVideo(finalPath, { requireAudio: true, expectedWidth: 1080, expectedHeight: 1920 });
+
+  const appCfg = loadAppConfig();
+  const approvalRequired = appCfg.approval_required && !appCfg.full_auto;
 
   // Save video record
   const videoId = uuid();
+  const initialStatus = approvalRequired ? "pending_approval" : "ready";
   db.prepare(
     "INSERT INTO videos (id,script_id,provider_mix,file_path,duration_s,resolution,status,created_at) VALUES (?,?,?,?,?,?,?,?)",
-  ).run(videoId, scriptId, JSON.stringify([providerId]), finalPath, totalDur, "1080x1920", "ready", nowMs());
+  ).run(videoId, scriptId, JSON.stringify([providerId]), finalPath, totalDur, "1080x1920", initialStatus, nowMs());
 
-  // 7. Publish
-  const dryRun = process.env.DRY_RUN !== "false";
+  // 7. Publish (only if approval not required)
+  if (approvalRequired) {
+    log.info({ videoId }, "approval required; skipping publish until approved");
+    return { ok: true, reason: "pending_approval" } as any;
+  }
+
+  const dryRun = (process.env.DRY_RUN !== "false") || appCfg.dry_run;
   const pub = await publishVideo({
     filePath: finalPath,
     script,

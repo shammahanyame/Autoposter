@@ -1,26 +1,137 @@
 # Only facts listed here may appear as product claims in generated scripts.
+# audience: who the fact is most relevant to (households, collectors, recyclers, councils, all)
+# status: live (confirmed working), coming (planned, describe as coming soon), unconfirmed (treat as not yet verified)
 facts:
+  # --- What Kebay is ---
   - id: three_sides
-    text: "Kebay is a three-sided waste management marketplace: households, waste collectors, and recycling companies."
-  - id: council_side
-    text: "Verified councils can post town cleanliness and announcement content."
-  - id: social_posts
-    text: "Users can create a social-style post from a photo with 'Find a buyer' or 'Request a waste collector'."
-  - id: ai_classification
-    text: "Kebay classifies waste from a smartphone photo using AI."
-  - id: green_credits
-    text: "Users earn Green Credits as rewards for recycling."
-  - id: payments
-    text: "Payments are supported via MTN MoMo and Orange Money."
-  - id: proximity
-    text: "Google Maps proximity matching helps find the nearest collector or buyer."
-  - id: chat_ratings
-    text: "The app includes chat, ratings, order status, and verification badges."
+    text: "Kebay is a waste management marketplace app for Cameroon. Its three sides are households, waste collectors, and recycling companies."
+    audience: all
+    status: unconfirmed
   - id: tagline
     text: "Kebay's tagline is 'let's recycle'."
+    audience: all
+    status: unconfirmed
+  - id: council_side
+    text: "Verified councils can also take part in Kebay and post town cleanliness and announcement content."
+    audience: councils
+    status: unconfirmed
   - id: launch_plan
     text: "Kebay launches all three sides at once in one neighborhood, starting in Bamenda, then Yaounde and Douala."
-  - id: demo_link
-    text: "A demo is available at https://expo.dev/accounts/kebay/projects/kebay."
+    audience: all
+    status: unconfirmed
+  # --- Households ---
+  - id: household_signup
+    text: "Households sign up themselves in the app."
+    audience: households
+    status: unconfirmed
+  - id: household_post_waste
+    text: "Households can post their waste, for example from a photo."
+    audience: households
+    status: unconfirmed
+  - id: household_request_collector
+    text: "Households can request a waste collector."
+    audience: households
+    status: unconfirmed
+  - id: household_find_buyer
+    text: "Households can look for a buyer for their waste."
+    audience: households
+    status: unconfirmed
+  - id: household_recycled_products
+    text: "Households can see recycled products for sale."
+    audience: households
+    status: unconfirmed
+  # --- Waste collectors ---
+  - id: collector_signup
+    text: "Waste collectors sign up themselves in the app."
+    audience: collectors
+    status: unconfirmed
+  - id: collector_respond
+    text: "Waste collectors can respond to collection requests."
+    audience: collectors
+    status: unconfirmed
+  - id: collector_see_demand
+    text: "Waste collectors can see which waste types and quantities recycling companies want."
+    audience: collectors
+    status: unconfirmed
+  - id: collector_recycled_products
+    text: "Waste collectors can see recycled products for sale."
+    audience: collectors
+    status: unconfirmed
+  # --- Recycling companies ---
+  - id: recycler_verified
+    text: "Recycling companies have verified accounts created by Kebay."
+    audience: recyclers
+    status: unconfirmed
+  - id: recycler_request_waste
+    text: "Recycling companies can request waste by type and quantity, visible only to collectors."
+    audience: recyclers
+    status: unconfirmed
+  - id: recycler_sell_products
+    text: "Recycling companies can sell finished recycled products."
+    audience: recyclers
+    status: unconfirmed
+  # --- Councils ---
+  - id: council_verified
+    text: "Councils have verified accounts created by Kebay."
+    audience: councils
+    status: unconfirmed
+  - id: council_posts
+    text: "Councils can post town cleanliness and announcement content."
+    audience: councils
+    status: unconfirmed
+  # --- Features ---
+  - id: social_posts
+    text: "Users can create a social-style post from a photo, tagged 'Find a buyer' or 'Request a waste collector'. Available to all roles."
+    audience: all
+    status: unconfirmed
+  - id: ai_classification
+    text: "Kebay classifies waste from a smartphone photo using AI."
+    audience: all
+    status: unconfirmed
+  - id: proximity
+    text: "Google Maps proximity matching helps find the nearest collector or buyer."
+    audience: all
+    status: unconfirmed
+  - id: payments
+    text: "Payments are supported via MTN MoMo and Orange Money."
+    audience: all
+    status: unconfirmed
+  - id: green_credits
+    text: "Users earn Green Credits as rewards for recycling."
+    audience: all
+    status: unconfirmed
+  - id: chat_ratings
+    text: "The app includes chat, ratings, order status, and verification badges."
+    audience: all
+    status: unconfirmed
+  # --- Waste types ---
   - id: waste_types
     text: "Common waste types include plastic, organic, metal, glass, and e-waste."
+    audience: all
+    status: unconfirmed
+  # --- Coming soon (planned, do not mention until confirmed) ---
+  - id: escrow_coming
+    text: "Escrow payments are planned and coming soon."
+    audience: all
+    status: coming
+  - id: disputes_coming
+    text: "Dispute resolution is planned and coming soon."
+    audience: all
+    status: coming
+  - id: offline_coming
+    text: "Offline use is planned and coming soon."
+    audience: all
+    status: coming
+  - id: referrals_coming
+    text: "Referral rewards are planned and coming soon."
+    audience: all
+    status: coming
+  - id: extra_languages_coming
+    text: "Extra languages inside the app are planned and coming soon."
+    audience: all
+    status: coming
+  # --- Demo link ---
+  - id: demo_link
+    text: "A demo is available at https://expo.dev/accounts/kebay/projects/kebay."
+    audience: all
+    status: unconfirmed

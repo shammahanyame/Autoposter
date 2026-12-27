@@ -10,15 +10,13 @@ const log = childLogger("content-planner");
 export type Language = "en" | "fr" | "pcm";
 
 export type PillarId =
-  | "sorting_tips"
-  | "waste_to_income"
-  | "green_credits"
-  | "how_kebay_works"
-  | "recycled_products"
-  | "clean_town"
-  | "myth_busting"
-  | "launch_teasers"
-  | "seasonal_events";
+  | "what_kebay_is"
+  | "households"
+  | "collectors"
+  | "recycling_companies"
+  | "councils"
+  | "one_feature"
+  | "launch_news";
 
 export type Format =
   | "tip"
@@ -88,8 +86,8 @@ export async function initPlannerState(): Promise<PlannerState> {
     }
   }
 
-  const ctaRotation: Cta[] = ["download", "sign_up", "share", "follow"];
-  let currentCtaIndex = 0;
+  const ctaRotation: Cta[] = ["follow", "sign_up", "share", "follow"];
+  const currentCtaIndex = 0;
 
   return {
     lastPillarUse: {},
@@ -183,15 +181,13 @@ export function chooseFormat(
   state: PlannerState
 ): { format: Format; updated: PlannerState } {
   const formatMap: { [k in PillarId]: Format[] } = {
-    sorting_tips: ["tip", "explainer"],
-    waste_to_income: ["explainer", "mini_story"],
-    green_credits: ["explainer", "myth_buster"],
-    how_kebay_works: ["explainer", "product_showcase"],
-    recycled_products: ["product_showcase", "explainer"],
-    clean_town: ["announcement", "explainer"],
-    myth_busting: ["myth_buster", "quick_fact"],
-    launch_teasers: ["launch_teaser", "trend_hook"],
-    seasonal_events: ["seasonal", "explainer"],
+    what_kebay_is: ["explainer", "quick_fact"],
+    households: ["explainer", "tip"],
+    collectors: ["explainer", "tip"],
+    recycling_companies: ["explainer", "product_showcase"],
+    councils: ["announcement", "explainer"],
+    one_feature: ["explainer", "tip"],
+    launch_news: ["launch_teaser", "announcement"],
   };
 
   const maps = formatMap[pillar] || ["explainer"];
@@ -218,26 +214,23 @@ export function chooseCta(state: PlannerState): { cta: Cta; updated: PlannerStat
 // === Simple title/hook generators (no complex type nesting) ===
 
 const TITLE_MAP: { [k: string]: { [k: string]: string } } = {
-  sorting_tips: { tip: "How to Sort Your Waste: A Quick Guide", explainer: "Mastering Waste Sorting in 30 Seconds" },
-  waste_to_income: { mini_story: "From Trash to Treasure: A Collector's Story", explainer: "How Collectors Earn Income with Kebay" },
-  green_credits: { explainer: "Earn Green Credits While Recycling", myth_buster: "Myth: Recycling Doesn't Actually Help" },
-  how_kebay_works: { explainer: "How Kebay Works in 30 Seconds: Households", product_showcase: "Recycled Products Showcase: Meet the Sellers" },
-  clean_town: { announcement: "Clean Town Announcement: Community Meeting" },
-  myth_busting: { quick_fact: "Quick Fact: Did You Know Recycling Saves Energy?" },
-  launch_teasers: { launch_teaser: "Bamenda Launch: Join the Recycling Revolution" },
-  seasonal_events: { seasonal: "World Environment Day: How You Can Help" },
+  what_kebay_is: { explainer: "What Is Kebay?", quick_fact: "Kebay in 30 Seconds" },
+  households: { explainer: "How Households Use Kebay", tip: "Post Your Waste in 3 Steps" },
+  collectors: { explainer: "How Waste Collectors Use Kebay", tip: "Respond to Collection Requests" },
+  recycling_companies: { explainer: "How Recycling Companies Use Kebay", product_showcase: "Recycled Products on Kebay" },
+  councils: { announcement: "Town Cleanliness Announcement", explainer: "How Councils Use Kebay" },
+  one_feature: { explainer: "One Kebay Feature at a Time", tip: "Try This Kebay Feature" },
+  launch_news: { launch_teaser: "Kebay Launches in Bamenda", announcement: "Kebay Launch News" },
 };
 
-const HOOK_MAP: { [k: string]: { [k in Language]: string } } = {
-  sorting_tips: { en: "Here's how to sort your plastic waste!", fr: "Voici comment trier vos déchets plastiques!", pcm: "Here na, how to sort plastic!" },
-  waste_to_income: { en: "Meet a collector earning with Kebay.", fr: "Rencontrez un collecteur qui gagne avec Kebay.", pcm: "Meet collector." },
-  green_credits: { en: "Earn Green Credits every time you recycle.", fr: "Gagnez des Green Credits à chaque recyclage.", pcm: "Earn credits." },
-  how_kebay_works: { en: "Kebay: three sides, one mission.", fr: "Kebay: trois côtés, une mission.", pcm: "Three sides." },
-  recycled_products: { en: "New products from recycled waste.", fr: "Nouveaux produits à partir de déchets recyclés.", pcm: "New products." },
-  clean_town: { en: "Keep our town clean and green.", fr: "Gardez notre ville propre etverte.", pcm: "Keep clean." },
-  myth_busting: { en: "Myth: burning waste is safe.", fr: "Mythe: brûler les déchets est sans danger.", pcm: "Myth: safe." },
-  launch_teasers: { en: "Bamenda is joining the revolution!", fr: "Bamenda rejoint la révolution!", pcm: "Bamenda revolution!" },
-  seasonal_events: { en: "World Environment Day is coming!", fr: "La Journée Mondiale de l'Environnement arrive!", pcm: "Environment day!" },
+const HOOK_MAP: { [k in PillarId]: { en: string; fr: string; pcm: string } } = {
+  what_kebay_is: { en: "What is Kebay?", fr: "Qu'est-ce que Kebay?", pcm: "Kebay?" },
+  households: { en: "How do households use Kebay?", fr: "Comment les ménages utilisent-ils Kebay?", pcm: "How house use?" },
+  collectors: { en: "How do collectors use Kebay?", fr: "Comment les collecteurs utilisent-ils Kebay?", pcm: "How collector?" },
+  recycling_companies: { en: "How do recycling companies use Kebay?", fr: "Comment les entreprises de recyclage utilisent-elles Kebay?", pcm: "How recycler?" },
+  councils: { en: "How do councils use Kebay?", fr: "Comment les conseils utilisent-ils Kebay?", pcm: "How council?" },
+  one_feature: { en: "Try this Kebay feature!", fr: "Essayez cette fonctionnalité Kebay!", pcm: "Try feature!" },
+  launch_news: { en: "Kebay launches in Bamenda!", fr: "Kebay lance à Bamenda!", pcm: "Bamenda launch!" },
 };
 
 // === Main planning entry point ===
@@ -251,15 +244,13 @@ export async function planContent(
 
   // Available pillars
   const pillars = customPillars || [
-    "sorting_tips",
-    "waste_to_income",
-    "green_credits",
-    "how_kebay_works",
-    "recycled_products",
-    "clean_town",
-    "myth_busting",
-    "launch_teasers",
-    "seasonal_events",
+    "what_kebay_is",
+    "households",
+    "collectors",
+    "recycling_companies",
+    "councils",
+    "one_feature",
+    "launch_news",
   ] as PillarId[];
 
   // Choose pillar (avoid recent use)
@@ -284,10 +275,8 @@ export async function planContent(
   // Generate title
   const ptKey = pillar.toString();
   const titleRaw = (TITLE_MAP as any)[ptKey]?.[format] || "Kebay Update";
-  let title = titleRaw;
-  if (language === "pcm") {
-    title = title.replace(/[A-Za-z]/g, "x");
-  }
+  const title = titleRaw;
+  // Keep titles readable in all languages (no letter masking).
 
   // Generate hook
   const hlKey = pillar.toString();

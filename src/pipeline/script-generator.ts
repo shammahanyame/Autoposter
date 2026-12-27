@@ -1,8 +1,9 @@
 import { generateScript } from "../llm/index.js";
 import { LLMRequest } from "../llm/types.js";
-import { loadKebayFacts, KebayFacts } from "../config/loader.ts";
+import { loadKebayFacts, KebayFacts, loadBannedConfig, BannedConfig } from "../config/loader.js";
 import { z } from "zod";
 import { sha256 } from "../lib/util.js";
+import { scanContentForSecurity } from "../hardening/index.js";
 
 const ScriptSchema = z.object({
   title: z.string(),
@@ -28,10 +29,16 @@ const ScriptSchema = z.object({
 export type ScriptData = z.infer<typeof ScriptSchema>;
 
 let kebayFactsCache: KebayFacts | null = null;
+let bannedConfigCache: BannedConfig | null = null;
 
 export async function ensureKebayFacts(): Promise<KebayFacts> {
   if (!kebayFactsCache) kebayFactsCache = await loadKebayFacts();
   return kebayFactsCache;
+}
+
+export function ensureBannedConfigSync(): BannedConfig {
+  if (!bannedConfigCache) bannedConfigCache = loadBannedConfig();
+  return bannedConfigCache;
 }
 
 export function createLLMRequest(systemPrompt: string, userPrompt: string): LLMRequest {
@@ -66,9 +73,9 @@ export async function generateScriptFromPrompt(prompt: string, opts: { systemPro
   const facts = await ensureKebayFacts();
   const factIds = new Set(facts.facts.map((f) => f.id));
   validated.facts_used = (validated.facts_used as string[]).filter((f) => factIds.has(f));
-  if (validated.facts_used.length === 0) validated.facts_used = [];
-  // Validate hook length < 2 seconds rule (estimated words at avg 2.5 wps)
-  const hookWordCount = validated.hook.split(/\s+/).length;
+  if (validated.facts_used.length === 0) {
+    throw new Error("Script rejected: no valid facts_used from kebay_facts.yaml");
+  }
   // Ensure scenes have reasonable durations and on-screen text
   for (const s of validated.scenes) {
     if (s.duration_s < 2 || s.duration_s > 10) s.duration_s = Math.max(2, Math.min(10, s.duration_s));
@@ -77,6 +84,11 @@ export async function generateScriptFromPrompt(prompt: string, opts: { systemPro
     if (s.visual_prompt.toLowerCase().includes("real person") || s.visual_prompt.toLowerCase().includes("logo")) {
       s.visual_prompt = s.visual_prompt.replace(/real person|logo/gi, "cameroonian neighborhood");
     }
+  }
+  // Security scan: banned phrases/topics
+  const scan = scanContentForSecurity(JSON.stringify(validated), "");
+  if (!scan.safe) {
+    throw new Error(`Script rejected by security scan: ${scan.issues.join("; ")}`);
   }
   // Ensure title starts with hook or pillar hint
   if (!validated.title.toLowerCase().includes(validated.hook.toLowerCase())) {
@@ -100,7 +112,7 @@ export async function generateFallbackScript(plan: {
   const lang = plan.language;
   const ctaText =
     plan.cta === "download"
-      ? "Download Kebay today"
+      ? "Follow our Page"  // 'download' CTA disabled until working public link confirmed
       : plan.cta === "sign_up"
         ? "Sign up as a collector"
         : plan.cta === "share"
@@ -141,12 +153,21 @@ export async function generateFallbackScript(plan: {
     facts_used: usedFacts,
   };
   data.hash = sha256(JSON.stringify(data));
+  // Security scan on fallback script
+  const scan = scanContentForSecurity(JSON.stringify(data), "");
+  if (!scan.safe) {
+    throw new Error(`Fallback script rejected by security scan: ${scan.issues.join("; ")}`);
+  }
   return data;
 }
 
-export function systemPrompt(): string {
-  return `Generate a Kebay social-media video script. Language: English, French, or Pidgin. 
-Content pillars (pick ONE): sorting tips, waste-to-income (illustrative), green credits, how Kebay works per side, recycled product showcases, clean-town council announcements, myth-busting, neighborhood launch teasers, seasonal events, referral/sign-up pushes.
+export async function systemPrompt(): Promise<string> {
+  const facts = await ensureKebayFacts();
+  const banned = ensureBannedConfigSync();
+  const factList = facts.facts.map((f) => f.id + ":" + f.text).join(", ");
+  const bannedPhrases = banned.banned_phrases.join(", ");
+  return `Generate a Kebay social-media video script. Language: English, French, or Pidgin.
+Content pillars (pick ONE): what Kebay is; how it works for households; for waste collectors; for recycling companies; for councils; one feature at a time; launch news.
 Tone: friendly, practical, hopeful, local (Cameroon), never preachy.
 Language mix: 50% English, 40% French, 10% Pidgin (configurable).
 Camera: vertical vertical (1080x1920), realistic Cameroonian neighborhood settings.
@@ -158,11 +179,13 @@ Rules:
 - No real people's likeness, no logos of other brands.
 - No fabricated stats, fake testimonials, fake user names, fake endorsements.
 - All stories framed as illustration or scenario.
-- Facts must come from kebay_facts.yaml - validate that facts_used are valid.
+- Facts must come from kebay_facts.yaml - validate that facts_used are valid. Available facts: ${factList}.
+- None of the following banned phrases may appear: ${bannedPhrases}.
 - No political content, no health/legal claims.
 - Always label AI-generated video.
-CTA rotation: download app, sign up as collector, share with neighbor, follow Page.
+CTA rotation: follow Page, sign up as collector, share with neighbor (no 'download' CTA until working download link confirmed).
 Caption: up to 125 characters.
 Hashtags: include #Kebay #LetsRecycle #Cameroon + 2 others.
-Return STRICT JSON matching this schema exactly (no prose, no markdown code fences unless wrapping the JSON).`;
+Return STRICT JSON matching this schema exactly (no prose, no markdown code fences unless wrapping the JSON).
+Schema: {"title":"string","language":"en|fr|pcm","pillar":"string","hook":"string","scenes":[{"n":number,"voiceover":"string","on_screen_text":?string,"visual_prompt":string,"duration_s":number}],"cta":"string","caption":"string","hashtags":[string],"facts_used":[string]};`
 }

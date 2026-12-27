@@ -18,38 +18,103 @@ export interface VideoAssemblyResult {
   format: string;
 }
 
-const FONT = "C:/Windows/Fonts/arial.ttf";
+const FONT = "C\\:/Windows/Fonts/arial.ttf";
 
 function safeText(t: string): string {
-  return t.replace(/[^a-zA-Z0-9 ,.!?-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  // Preserve letters (including accents), numbers, spaces, and basic punctuation
+  return t.replace(/[^\\p{L}\\p{N} ,.!?\\'-\\u00C0-\\u024F]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+// Get audio duration using ffprobe
+function getAudioDuration(audioPath: string): number {
+  try {
+    const output = execFileSync("ffprobe", [
+      "-v", "error",
+      "-show_entries", "format=duration",
+      "-of", "default=noprint_wrappers=1:nokey=1",
+      audioPath,
+    ], { stdio: "pipe" }).toString().trim();
+    return parseFloat(output) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// Get video duration using ffprobe
+function getVideoDuration(videoPath: string): number {
+  try {
+    const output = execFileSync("ffprobe", [
+      "-v", "error",
+      "-show_entries", "format=duration",
+      "-of", "default=noprint_wrappers=1:nokey=1",
+      videoPath,
+    ], { stdio: "pipe" }).toString().trim();
+    return parseFloat(output) || 0;
+  } catch {
+    return 0;
+  }
 }
 
 export async function assembleVideo(req: VideoAssemblyRequest): Promise<VideoAssemblyResult> {
-  const { clipPath, voiceoverPath, outputPath } = req;
+  const { clipPath, voiceoverPath, hook, cta, outputPath } = req;
   const width = 1080;
   const height = 1920;
+  const hookText = safeText(hook).replace(/'/g, "\\'");
+  const ctaText = safeText(cta).replace(/'/g, "\\'");
+
+  // Get audio duration to match video
+  const audioDur = voiceoverPath && fs.existsSync(voiceoverPath) && fs.statSync(voiceoverPath).size > 0
+    ? getAudioDuration(voiceoverPath)
+    : 0;
+
+  const totalDur = Math.max(15, Math.min(60, audioDur > 0 ? audioDur + 2 : 15));
+
   try {
-    const hasVoice = fs.existsSync(voiceoverPath) && fs.statSync(voiceoverPath).size > 0;
-    const args = [
-      "-y",
-      "-i", clipPath,
+    const args: string[] = ["-y"];
+
+    // Input clip (loop if needed to match audio duration)
+    if (audioDur > 0) {
+      args.push("-stream_loop", "-1", "-i", clipPath);
+    } else {
+      args.push("-i", clipPath);
+    }
+
+    // Input audio
+    if (audioDur > 0) {
+      args.push("-i", voiceoverPath);
+    } else {
+      args.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");
+    }
+
+    // Build filter: scale video, add hook text at top, cta at bottom
+    const filters = [
+      `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
+      `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+      `drawtext=text='${hookText}':fontfile='${FONT}':fontsize=48:fontcolor=white:x=(w-text_w)/2:y=120:box=1:boxcolor=black@0.5:boxborderw=4`,
+      `drawtext=text='${ctaText}':fontfile='${FONT}':fontsize=36:fontcolor=white:x=(w-text_w)/2:y=h-120:box=1:boxcolor=black@0.5:boxborderw=4`,
     ];
-    if (hasVoice) args.push("-i", voiceoverPath);
-    else args.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");
+
     args.push(
-      "-vf", `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+      "-vf", filters.join(","),
       "-c:v", "libx264",
       "-pix_fmt", "yuv420p",
       "-c:a", "aac",
       "-shortest",
+      "-t", totalDur.toString(),
       outputPath,
     );
+
     execFileSync("ffmpeg", args, { stdio: "pipe" });
-  } catch {
-    // Fallback: copy clip if assembly fails
-    try { fs.copyFileSync(clipPath, outputPath); } catch { fs.writeFileSync(outputPath, Buffer.alloc(0)); }
+  } catch (err) {
+    throw new Error(`Video assembly failed: ${(err as Error).message}`);
   }
-  return { filePath: outputPath, width, height, duration: 0, format: "mp4" };
+
+  if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
+    throw new Error(`Assembled video is empty or missing: ${outputPath}`);
+  }
+
+  const duration = getVideoDuration(outputPath);
+  return { filePath: outputPath, width, height, duration, format: "mp4" };
 }
 
 export async function addAIDisclosure(videoPath: string, outputPath: string): Promise<string> {
@@ -69,19 +134,19 @@ export async function addAIDisclosure(videoPath: string, outputPath: string): Pr
       { stdio: "pipe" },
     );
     return outputPath;
-  } catch {
-    try { fs.copyFileSync(videoPath, outputPath); } catch { fs.writeFileSync(outputPath, Buffer.alloc(0)); }
-    return outputPath;
+  } catch (err) {
+    throw new Error(`AI disclosure overlay failed: ${(err as Error).message}`);
   }
 }
 
 export async function addBranding(clipPath: string, hook: string, cta: string, outputPath: string): Promise<string> {
-  const voiceoverPath = outputPath + ".voiceover.mp4";
-  try {
-    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "30", "-c:a", "aac", voiceoverPath], { stdio: "pipe" });
-  } catch {
-    fs.writeFileSync(voiceoverPath, Buffer.alloc(0));
-  }
-  const branded = await assembleVideo({ clipPath, voiceoverPath, hook, cta, outputPath });
-  return branded.filePath;
+  // Pass the hook and cta text through to assembly
+  const result = await assembleVideo({
+    clipPath,
+    voiceoverPath: "", // No voiceover at branding stage; assembled separately
+    hook,
+    cta,
+    outputPath,
+  });
+  return result.filePath;
 }

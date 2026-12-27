@@ -1,135 +1,197 @@
 import Fastify from "fastify";
+import fastifyCookie from "@fastify/cookie";
 import fs from "node:fs";
 import path from "node:path";
+import dotenv from "dotenv";
+dotenv.config();
 import { childLogger } from "../logging/logger.js";
 import { setToken, getToken } from "../db/tokens.js";
-import { getPageId, getPageToken } from "../facebook/oauth.js";
+import { getPageId, getPageToken, buildLoginUrl, completeOAuthFlow, isConnected, getPageName } from "../facebook/oauth.js";
 import { enqueue, queueStats } from "../queue/queue.js";
-import { generateScriptFromPrompt } from "../pipeline/script-generator.js";
+import { generateScriptFromPrompt, systemPrompt } from "../pipeline/script-generator.js";
 import { publishReel } from "../facebook/client.js";
 import * as analytics from "../analytics/index.js";
+import { isPaused, setPaused } from "../scheduler/index.js";
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 
 const log = childLogger("dashboard");
 const SERVER_PORT = Number(process.env.DASHBOARD_PORT ?? "4010");
 const SERVER_HOST = process.env.DASHBOARD_HOST ?? "127.0.0.1";
-
-function isDashboardConnected(): boolean {
-  return !!getToken("facebook_page_token");
-}
+const DASHBOARD_PASSWORD = process.env.DASHBOARD_PASSWORD;
 
 const fastify = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
 
-// Auth check hook
-fastify.addHook("preHandler", async (request: any, reply: any) => {
-  const allowlist = ["/login", "/auth/process", "/auth/facebook/login", "/auth/facebook/callback"];
-  if (allowlist.includes(request.url)) return;
-  if (isDashboardConnected()) return;
-  return reply.redirect(302, "/login");
+// Cookie support
+fastify.register(fastifyCookie, { secret: process.env.TOKEN_ENCRYPTION_KEY ?? "kebay-dev-secret" });
+
+// Parse urlencoded form bodies
+fastify.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (req, body, done) => {
+  done(null, body);
 });
 
-// Read HTML files once at startup
-const publicDir = path.join("public");
-const htmlFiles: Record<string, string> = {};
-const htmlPromises: Record<string, Promise<string>> = {};
+// In-memory sessions
+const sessions = new Set<string>();
 
-function loadHtml(filename: string): Promise<string> {
-  if (htmlFiles[filename]) return Promise.resolve(htmlFiles[filename]);
-  const p = fs.promises.readFile(path.join(publicDir, filename), "utf8").then(
-    (c) => { htmlFiles[filename] = c; return c; }
-  );
-  htmlPromises[filename] = p;
-  return p;
+function isAuthed(request: any): boolean {
+  if (!DASHBOARD_PASSWORD) return true;
+  const sid = request.cookies?.kebay_session;
+  return !!sid && sessions.has(sid);
 }
 
-// Serve dashboard HTML
+const ALLOWLIST = ["/login", "/auth/facebook/login", "/auth/facebook/callback", "/api/health"];
+
+fastify.addHook("preHandler", async (request: any, reply: any) => {
+  if (ALLOWLIST.includes(request.url.split("?")[0])) return;
+  if (isAuthed(request)) return;
+  // redirect to login
+  reply.code(302).header("Location", "/login").send();
+});
+
+// HTML loader
+const publicDir = path.join("public");
+const htmlFiles: Record<string, string> = {};
+function loadHtmlSync(filename: string): string {
+  if (htmlFiles[filename]) return htmlFiles[filename];
+  const c = fs.readFileSync(path.join(publicDir, filename), "utf8");
+  htmlFiles[filename] = c;
+  return c;
+}
+
+// Login page
 fastify.get("/login", async (request, reply) => {
-  const html = await loadHtml("dashboard/index.html");
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Login</title></head><body style="font-family:sans-serif;background:#0b1f14;color:#e8f4e8;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+  <form method="POST" action="/login" style="background:#162d20;padding:2rem;border-radius:8px;">
+    <h2>Kebay Dashboard Login</h2>
+    <input type="password" name="password" placeholder="Password" style="padding:0.5rem;width:200px;" autofocus />
+    <button type="submit" style="padding:0.5rem 1rem;">Login</button>
+  </form></body></html>`;
   reply.header("Content-Type", "text/html").send(html);
 });
 
+fastify.post("/login", async (request, reply) => {
+  const body = request.body as any;
+  const pwd = (body?.password ?? (request.body as any)?.password) || "";
+  // support form-encoded and json
+  let password = "";
+  if (typeof request.body === "string") {
+    const params = new URLSearchParams(request.body);
+    password = params.get("password") ?? "";
+  } else if (request.body && typeof request.body === "object") {
+    password = (request.body as any).password ?? "";
+  }
+  if (DASHBOARD_PASSWORD && password !== DASHBOARD_PASSWORD) {
+    reply.code(401).send("Invalid password");
+    return;
+  }
+  const sid = crypto.randomUUID();
+  sessions.add(sid);
+  reply.setCookie("kebay_session", sid, { path: "/", httpOnly: true });
+  reply.code(302).header("Location", "/").send();
+});
+
+// Home
 fastify.get("/", async (request, reply) => {
-  if (isDashboardConnected()) {
-    const html = await loadHtml("dashboard/index.html");
-    reply.header("Content-Type", "text/html").send(html);
-  } else {
-    reply.redirect("/login");
+  const html = loadHtmlSync("dashboard/index.html");
+  reply.header("Content-Type", "text/html").send(html);
+});
+
+// Facebook OAuth
+fastify.get("/auth/facebook/login", async (request, reply) => {
+  const appId = process.env.META_APP_ID;
+  const redirectUri = process.env.META_REDIRECT_URI ?? `http://${SERVER_HOST}:${SERVER_PORT}/auth/facebook/callback`;
+  if (!appId) { reply.code(500).send("META_APP_ID not set"); return; }
+  const state = crypto.randomUUID();
+  reply.setCookie("oauth_state", state, { path: "/", httpOnly: true });
+  const url = buildLoginUrl(appId, redirectUri, state);
+  reply.code(302).header("Location", url).send();
+});
+
+fastify.get("/auth/facebook/callback", async (request, reply) => {
+  const q = request.query as any;
+  const code = q?.code;
+  const state = q?.state;
+  const cookieState = request.cookies?.oauth_state;
+  if (!code) { reply.code(400).send("Missing code"); return; }
+  if (state && cookieState && state !== cookieState) { reply.code(400).send("State mismatch"); return; }
+  try {
+    const appId = process.env.META_APP_ID!;
+    const appSecret = process.env.META_APP_SECRET!;
+    const redirectUri = process.env.META_REDIRECT_URI ?? `http://${SERVER_HOST}:${SERVER_PORT}/auth/facebook/callback`;
+    const { pageId, pageName } = await completeOAuthFlow({ appId, appSecret, code, redirectUri });
+    reply.code(302).header("Location", "/").send();
+  } catch (e: any) {
+    reply.code(500).send(`OAuth error: ${e.message}`);
   }
 });
 
-// API: health check
+// API: health
 fastify.get("/api/health", async (request, reply) => {
   const pageToken = getToken("facebook_page_token");
   const pageId = getToken("facebook_page_id");
   if (pageToken && pageId) {
-    return { ok: true, pageId };
+    return { ok: true, pageId, pageName: getPageName() };
   }
   return { ok: false, reason: "not connected" };
 });
 
-// API: queue status
+// API: queue
 fastify.get("/api/queue", async (request, reply) => {
   return queueStats();
+});
+
+// API: kill switch
+fastify.get("/api/kill-switch", async (request, reply) => {
+  return { isPaused: isPaused() };
+});
+
+fastify.post("/api/kill-switch", async (request, reply) => {
+  const body = request.body as any;
+  const paused = body?.paused ?? body?.isPaused ?? false;
+  setPaused(!!paused);
+  return { isPaused: isPaused() };
 });
 
 // API: script generate
 fastify.post("/api/script/generate", async (request, reply) => {
   try {
-    const prompt = (request.body as { prompt: string }).prompt;
+    const prompt = (request.body as any)?.prompt;
     if (!prompt) return reply.code(400).send("Missing prompt");
-    const result = await generateScriptFromPrompt(prompt, {
-      systemPrompt: "You are a Kebay content scriptwriter. Output valid JSON only.",
-    });
+    const result = await generateScriptFromPrompt(prompt, { systemPrompt: await systemPrompt() });
     return result;
   } catch (e: any) {
     return reply.code(500).send(`Script generation error: ${e.message}`);
   }
 });
 
-// API: publish test reel
+// API: publish test
 fastify.post("/api/publish/test", async (request, reply) => {
   try {
-    const body = request.body as { dryRun: boolean };
+    const body = request.body as any;
+    const dryRun = body?.dryRun ?? true;
     const outDir = "data/test";
+    fs.mkdirSync(outDir, { recursive: true });
     const videoPath = path.join(outDir, "sample.mp4");
     if (!fs.existsSync(videoPath)) {
-      execFileSync("ffmpeg", [
-        "-y", "-f", "lavfi", "-i", "color=c=green:s=1080x1920:d=5",
-        "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-        "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", videoPath,
-      ]);
+      execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=green:s=1080x1920:d=5", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", videoPath]);
     }
-    const res = await publishReel({
-      filePath: videoPath,
-      description: "Kebay test Reel (dashboard)",
-      isAiGenerated: false,
-      dryRun: body.dryRun,
-    });
+    const res = await publishReel({ filePath: videoPath, description: "Kebay test Reel (dashboard)", isAiGenerated: false, dryRun });
     return res;
   } catch (e: any) {
     return reply.code(500).send(`Publish error: ${e.message}`);
   }
 });
 
-// API: analytics - record a new post
+// Analytics routes (keep)
 fastify.post("/api/analytics/record", async (request, reply) => {
   try {
-    const body = request.body as {
-      postId: string;
-      scriptHash: string;
-      pillar: string;
-      language: string;
-      hook: string;
-      cta: string;
-      isAiGenerated: boolean;
-      providerId: string;
-    };
-    if (!body.postId) return reply.code(400).send("Missing postId");
+    const body = request.body as any;
+    if (!body?.postId) return reply.code(400).send("Missing postId");
     analytics.recordPostAnalytics({
       postId: body.postId,
       scriptHash: body.scriptHash,
       pillar: body.pillar,
-      language: body.language as "en" | "fr" | "pcm",
+      language: body.language,
       hook: body.hook,
       cta: body.cta,
       isAiGenerated: body.isAiGenerated,
@@ -143,34 +205,10 @@ fastify.post("/api/analytics/record", async (request, reply) => {
   }
 });
 
-// API: analytics - get all records
 fastify.get("/api/analytics", async (request, reply) => {
-  try {
-    const records = analytics.getAllAnalytics();
-    return records;
-  } catch (e: any) {
-    return reply.code(500).send(`Analytics error: ${e.message}`);
-  }
+  try { return analytics.getAllAnalytics(); } catch (e: any) { return reply.code(500).send(`Analytics error: ${e.message}`); }
 });
 
-// API: analytics - get daily summary
-fastify.get("/api/analytics/daily/:date", async (request, reply) => {
-  try {
-    const date = (request.params as { date: string }).date;
-    // Validate date format YYYY-MM-DD
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(date)) {
-      return reply.code(400).send("Invalid date format, use YYYY-MM-DD");
-    }
-    const summary = analytics.getDailySummary(date);
-    if (!summary) return { ok: false, reason: "no data for date" };
-    return { ok: true, ...summary };
-  } catch (e: any) {
-    return reply.code(500).send(`Analytics error: ${e.message}`);
-  }
-});
-
-// Start
 const start = async () => {
   try {
     await fastify.listen({ port: SERVER_PORT, host: SERVER_HOST });

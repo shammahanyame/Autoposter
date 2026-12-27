@@ -1,8 +1,7 @@
 import { VideoProvider, SceneRequest, SceneResult } from "../providers/types.js";
-import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as path from "node:path";
 
-// Pixabay provider - stock footage source
 export const pixabayProvider: VideoProvider = {
   id: "pixabay",
   kind: "stock",
@@ -13,7 +12,9 @@ export const pixabayProvider: VideoProvider = {
   },
   dailyQuota: 100,
   cooldownSeconds: 1,
-  enabled: !!process.env.PIXABAY_API_KEY,
+  get enabled() {
+    return !!process.env.PIXABAY_API_KEY;
+  },
   priority: 11,
 
   async getQuota(): Promise<{ remaining: number; resetsAt?: Date }> {
@@ -21,38 +22,68 @@ export const pixabayProvider: VideoProvider = {
   },
 
   async healthCheck(): Promise<boolean> {
-    return this.enabled;
+    if (!this.enabled) return false;
+    try {
+      const res = await fetch(`https://pixabay.com/api/videos/?key=${process.env.PIXABAY_API_KEY}&q=test&per_page=1`);
+      return res.ok;
+    } catch {
+      return false;
+    }
   },
 
   async generate(req: SceneRequest): Promise<SceneResult> {
-    const outputPath = `data/provider-${this.id}-${req.pillar}-${Date.now()}.mp4`;
+    const apiKey = process.env.PIXABAY_API_KEY;
+    if (!apiKey) {
+      throw new Error("PIXABAY_API_KEY not set; cannot use Pixabay provider");
+    }
 
-    // Create a placeholder vertical video via FFmpeg
-    try {
-      execFileSync("ffmpeg", [
-        "-y",
-        "-f", "lavfi", "-i",
-        `color=c=#f2c94c:s=${req.aspect[0]}x${req.aspect[1]}:d=${req.durationS}`,
-        "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-        "-shortest",
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        "-c:a", "aac",
-        outputPath,
-      ]);
-    } catch {
-      fs.writeFileSync(outputPath, Buffer.alloc(0));
+    const outputPath = path.join("data", `provider-pixabay-${req.pillar}-${Date.now()}.mp4`);
+    fs.mkdirSync("data", { recursive: true });
+
+    // Build search query from visual prompt
+    const query = encodeURIComponent(req.visualPrompt.slice(0, 100) || "Cameroon waste recycling");
+    const searchUrl = `https://pixabay.com/api/videos/?key=${apiKey}&q=${query}&video_type=film&orientation=vertical&per_page=5`;
+
+    const searchRes = await fetch(searchUrl);
+    if (!searchRes.ok) {
+      throw new Error(`Pixabay search failed: ${searchRes.status} ${searchRes.statusText}`);
+    }
+
+    const json = await searchRes.json() as { hits?: any[] };
+    const hits = json.hits ?? [];
+    if (hits.length === 0) {
+      throw new Error("Pixabay returned no videos for query");
+    }
+
+    // Pick a video file
+    const hit = hits[0];
+    const videos = hit.videos ?? {};
+    const medium = videos.medium ?? videos.small ?? videos.large ?? videos.tiny;
+    if (!medium || !medium.url) {
+      throw new Error("Pixabay video has no downloadable file");
+    }
+
+    // Download the video
+    const downloadRes = await fetch(medium.url);
+    if (!downloadRes.ok) {
+      throw new Error(`Pixabay download failed: ${downloadRes.status}`);
+    }
+    const buffer = Buffer.from(await downloadRes.arrayBuffer());
+    fs.writeFileSync(outputPath, buffer);
+
+    if (fs.statSync(outputPath).size === 0) {
+      throw new Error("Pixabay downloaded empty file");
     }
 
     return {
       filePath: outputPath,
       metadata: {
-        width: Number(req.aspect[0]) || 1080,
-        height: Number(req.aspect[1]) || 1920,
-        duration: req.durationS,
+        width: medium.width ?? 1080,
+        height: medium.height ?? 1920,
+        duration: hit.duration ?? req.durationS,
         format: "mp4",
       },
-      license: "royalty-free",
+      license: "stock",
       providerId: this.id,
     };
   },

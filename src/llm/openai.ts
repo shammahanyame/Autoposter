@@ -3,23 +3,34 @@ import type { LLMAdapter, LLMRequest, LLMResponse } from "./types.js";
 
 export class OpenAIAdapter implements LLMAdapter {
   id = "openai";
-  private client: OpenAI | null = null;
-  constructor(private model: string = process.env.OPENAI_MODEL ?? "gpt-4o-mini") {
-    if (process.env.OPENAI_API_KEY) this.client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  private modelOverride: string | undefined;
+  constructor(model?: string) {
+    this.modelOverride = model;
+  }
+  private getApiKey(): string | undefined {
+    return process.env.OPENAI_API_KEY;
+  }
+  private getModel(): string {
+    return this.modelOverride ?? process.env.OPENAI_MODEL ?? "gpt-4o-mini";
   }
   async isAvailable(): Promise<boolean> {
-    return !!this.client;
+    return !!this.getApiKey();
   }
   async generate(req: LLMRequest): Promise<LLMResponse> {
-    if (!this.client) throw new Error("OpenAI not configured");
-    const res = await this.client.chat.completions.create({
-      model: this.model,
+    const apiKey = this.getApiKey();
+    if (!apiKey) throw new Error("OpenAI not configured");
+    const client = new OpenAI({ apiKey });
+    const model = this.getModel();
+    const res = await client.chat.completions.create({
+      model,
       messages: req.messages as any,
       temperature: req.temperature ?? 0.7,
       max_tokens: req.maxTokens ?? 1200,
       ...(req.jsonMode ? { response_format: { type: "json_object" } } : {}),
     });
     const text = res.choices[0]?.message?.content ?? "";
-    return { text, provider: "openai", model: this.model, usage: { promptTokens: res.usage?.prompt_tokens, completionTokens: res.usage?.completion_tokens } };
+    return { text, provider: "openai", model, usage: { promptTokens: res.usage?.prompt_tokens, completionTokens: res.usage?.completion_tokens } };
   }
 }
+
+export default OpenAIAdapter;

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 
 function sanitize(text: string): string {
-  return text.replace(/[^a-zA-Z0-9 ,.!?-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  return text.replace(/[^\p{L}\p{N} ,.!?\-'\u00C0-\u024F]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 }
 
 export const deterministicProvider: VideoProvider = {
@@ -35,8 +35,8 @@ export const deterministicProvider: VideoProvider = {
   async generate(req: SceneRequest): Promise<SceneResult> {
     const outputPath = `data/provider-${this.id}-${req.pillar}-${Date.now()}.mp4`;
     const dur = Math.max(5, Math.min(60, req.durationS || 15));
-    const text = sanitize(req.hook || "Kebay");
-    const fontPath = "C:/Windows/Fonts/arial.ttf";
+    const text = sanitize(req.hook || "Kebay").replace(/'/g, "\\'");
+    const fontPath = "C\\:/Windows/Fonts/arial.ttf";
     const draw = `drawtext=text='${text}':fontfile='${fontPath}':fontsize=48:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2`;
 
     try {
@@ -56,7 +56,7 @@ export const deterministicProvider: VideoProvider = {
         { stdio: "pipe" },
       );
     } catch (e) {
-      fs.writeFileSync(outputPath, Buffer.alloc(0));
+      throw new Error(`deterministic provider failed: ${(e as Error).message}`);
     }
 
     return {

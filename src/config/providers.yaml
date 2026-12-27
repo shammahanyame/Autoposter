@@ -30,7 +30,7 @@ providers:
     max_seconds: 6
     daily_quota: 50
     cooldown_seconds: 10
-    notes: "fal.ai free trial credits. Requires FAL_API_KEY."
+    notes: "fal.ai LTX-Video (paid). Requires FAL_API_KEY."
   - id: replicate
     kind: generative
     enabled: false

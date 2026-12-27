@@ -210,7 +210,7 @@
 
     document.getElementById("refreshQueue").addEventListener("click", loadHomeData);
 
-    document.getElementById("genScriptBtn").addEventListener("async", async () => {
+    document.getElementById("genScriptBtn").addEventListener("click", async () => {
       const prompt = "Create a Kebay sorting tips script in English. Hook: 'Here's how to sort your plastic waste.' CTA: 'Download the app.'";
       const res = await fetch(`${API_BASE}/api/script/generate`, {
         method: "POST",
@@ -228,7 +228,7 @@
       `;
     });
 
-    document.getElementById("publishTestBtn").addEventListener("async", async () => {
+    document.getElementById("publishTestBtn").addEventListener("click", async () => {
       const dryRun = document.getElementById("dryRunCheck").checked;
       const res = await fetch(`${API_BASE}/api/publish/test`, {
         method: "POST",
@@ -275,14 +275,19 @@
     let isPaused = false;
     async function togglePause() {
       isPaused = !isPaused;
+      try {
+        await fetch(`${API_BASE}/api/kill-switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paused: isPaused })
+        });
+      } catch {}
       if (isPaused) {
-        setPaused(true);
         document.getElementById("pauseBtn").disabled = true;
         document.getElementById("resumeBtn").disabled = false;
         document.getElementById("publishTestBtn").disabled = true;
         document.getElementById("publishLog").textContent = "⏸️ System paused - kill switch active";
       } else {
-        setPaused(false);
         document.getElementById("pauseBtn").disabled = false;
         document.getElementById("resumeBtn").disabled = true;
         document.getElementById("publishTestBtn").disabled = false;

@@ -45,7 +45,12 @@ export const PillarsConfigSchema = z.object({
 });
 export type PillarsConfig = z.infer<typeof PillarsConfigSchema>;
 
-export const FactSchema = z.object({ id: z.string(), text: z.string() });
+export const FactSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  audience: z.string().optional(),
+  status: z.enum(["live", "coming", "unconfirmed"]).optional().default("unconfirmed"),
+});
 export const KebayFactsSchema = z.object({ facts: z.array(FactSchema) });
 export type KebayFacts = z.infer<typeof KebayFactsSchema>;
 
