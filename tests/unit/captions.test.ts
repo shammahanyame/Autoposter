@@ -12,7 +12,7 @@ describe("timed captions", () => {
     expect(offs).toEqual([
       { start: 0, end: 4, text: "a" },
       { start: 4, end: 9, text: "b" },
-      { start: 9, end: 12, text: "see" },
+      { start: 9, end: 12, text: "c" },
     ]);
   });
 

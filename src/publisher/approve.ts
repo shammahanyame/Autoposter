@@ -38,6 +38,7 @@ export async function approveVideo(
   const providerMix = JSON.parse(video.provider_mix || "[]") as string[];
   const providerId = providerMix[0] ?? "deterministic";
 
+  const dryRun = opts.dryRun ?? (process.env.DRY_RUN !== "false");
   const result = await publishVideo({
     filePath: video.file_path,
     script,
@@ -45,8 +46,15 @@ export async function approveVideo(
     providerId,
     pillar: script.pillar,
     isAiGenerated: true,
-    dryRun: opts.dryRun,
+    dryRun,
   });
+
+  if (dryRun) {
+    // Dry-run approval must not mark the video as published.
+    db.prepare("UPDATE videos SET status = ? WHERE id = ?").run("approved", videoId);
+    log.info({ videoId }, "video approved (dry run; not published)");
+    return result;
+  }
 
   db.prepare(
     "INSERT INTO posts (id, video_id, platform, post_id, status, published_at, created_at) VALUES (?,?,?,?,?,?,?)",

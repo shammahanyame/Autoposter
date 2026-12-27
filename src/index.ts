@@ -162,7 +162,7 @@ async function runOneCycle(): Promise<{ ok: boolean; reason?: string }> {
   await assembleVideo({ clipPath, clipPaths, voiceoverPath, hook: script.hook, cta: script.cta, outputPath: brandedPath, scenes: script.scenes });
   await addAIDisclosure(brandedPath, finalPath);
   // Quality gate: the final video must have video + audio, 1080x1920, non-zero duration
-  validateVideo(finalPath, { requireAudio: true, expectedWidth: 1080, expectedHeight: 1920 });
+  validateVideo(finalPath, { requireAudio: true, expectedWidth: 1080, expectedHeight: 1920, minDuration: 15 });
 
   const appCfg = loadAppConfig();
   const approvalRequired = appCfg.approval_required && !appCfg.full_auto;

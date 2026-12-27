@@ -92,6 +92,39 @@ fastify.post("/login", async (request, reply) => {
   reply.code(302).header("Location", "/").send();
 });
 
+// Review page
+fastify.get("/review", async (request, reply) => {
+  const html = "<!doctype html><html><head><meta charset=\"UTF-8\"><title>Kebay Review</title></head><body style=\"font-family:sans-serif;background:#0b1f14;color:#e8f4e8;padding:1.5rem;\">" +
+    "<h1>Pending Videos Review</h1><div id=\"list\">Loading...</div>" +
+    "<script>" +
+    "async function load() {" +
+    "  const res = await fetch('/api/videos/pending');" +
+    "  const data = await res.json();" +
+    "  const list = document.getElementById('list');" +
+    "  if (!Array.isArray(data) || data.length === 0) { list.textContent = 'No pending videos.'; return; }" +
+    "  list.innerHTML = data.map(function(v) {" +
+    "    return '<div style=\"background:#162d20;padding:1rem;margin:1rem 0;border-radius:8px;\">" +
+    "      <div><strong>Video:</strong> ' + v.id + '</div>" +
+    "      <div><strong>Status:</strong> ' + v.status + '</div>" +
+    "      <div><strong>File:</strong> ' + v.file_path + '</div>" +
+    "      <button onclick=\"approve(\'' + v.id + '\')\">Approve</button>" +
+    "      <button onclick=\"reject(\'' + v.id + '\')\">Reject</button>" +
+    "    </div>';" +
+    "  }).join('');" +
+    "}" +
+    "async function approve(id) {" +
+    "  const r = await fetch('/api/videos/' + id + '/approve', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dryRun: true }) });" +
+    "  alert(await r.text()); load();" +
+    "}" +
+    "async function reject(id) {" +
+    "  const r = await fetch('/api/videos/' + id + '/reject', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ reason: 'rejected by owner' }) });" +
+    "  alert(await r.text()); load();" +
+    "}" +
+    "load();" +
+    "</script></body></html>";
+  reply.header("Content-Type", "text/html").send(html);
+});
+
 // Home
 fastify.get("/", async (request, reply) => {
   const html = loadHtmlSync("dashboard/index.html");

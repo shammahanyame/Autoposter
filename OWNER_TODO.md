@@ -55,6 +55,27 @@ Please set each to `live` when you confirm it works in the Kebay app, `coming` i
 - [ ] Run OAuth flow: `npm run dev` then visit http://127.0.0.1:4010/auth/facebook/login
 - [ ] Verify connection via dashboard health check
 
+## Exact steps to connect your Facebook Page
+
+Follow these exact steps on Windows. Keep DRY_RUN=true.
+
+1. Create a Facebook Page for Kebay (if you do not have one). Make yourself an admin.
+2. Create a Meta Developer app at https://developers.facebook.com/apps/ and note the App ID and App Secret.
+3. In the app dashboard, add the "Facebook Login for Business" product.
+4. Set Valid OAuth Redirect URIs to `http://127.0.0.1:4010/auth/facebook/callback`.
+5. Add to your `.env` (do not commit):
+   - `META_APP_ID=<your app id>`
+   - `META_APP_SECRET=<your app secret>`
+   - `META_REDIRECT_URI=http://127.0.0.1:4010/auth/facebook/callback`
+   - `TOKEN_ENCRYPTION_KEY=<32-byte hex>` (generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`)
+6. Start the dashboard: `npm run dev`
+7. Open http://127.0.0.1:4010/auth/facebook/login in your browser.
+8. Log in as the Page admin and grant permissions (pages_show_list, pages_read_engagement, pages_manage_posts).
+9. If your account has more than one Page, the server opens `/auth/facebook/select-page`; choose the Kebay Page and click Connect.
+10. If your account has no Page, the server shows: "This account has no Facebook Page. Create a Page first, then connect again."
+11. Verify connection: open http://127.0.0.1:4010/api/health and confirm `{ "ok": true, ... }`.
+12. The Page ID, Page name, and encrypted Page token are stored in the local SQLite database (data/kebay.db). Never share them.
+
 ## Part 3: API keys (optional but recommended)
 
 - [ ] OPENAI_API_KEY (for script generation)

@@ -42,7 +42,8 @@ export function computeSceneOffsets(
     const start = t;
     const end = t + dur;
     t = end;
-    return { start, end, text: s.on_screen_text || s.voiceover };
+    // Captions follow the spoken voiceover text.
+    return { start, end, text: s.voiceover || s.on_screen_text || "" };
   });
 }
 
@@ -99,7 +100,7 @@ export async function assembleVideo(req: VideoAssemblyRequest): Promise<VideoAss
   if (clipPaths.length > 1) {
     const listPath = outputPath.replace(/\.mp4$/, "_concat.txt");
     const combinedPath = outputPath.replace(/\.mp4$/, "_combined.mp4");
-    const listContent = clipPaths.map((p) => `file '${p.replace(/'/g, "'\''")}'`).join("\n");
+    const listContent = clipPaths.map((p) => `file '${path.resolve(p).replace(/'/g, "'\''")}'`).join("\n");
     fs.writeFileSync(listPath, listContent);
     execFileSync("ffmpeg", ["-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", combinedPath], { stdio: "pipe" });
     baseClipPath = combinedPath;
@@ -129,6 +130,9 @@ export async function assembleVideo(req: VideoAssemblyRequest): Promise<VideoAss
       args.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");
     }
 
+    // Map video from the clip and audio from the voiceover/silence input
+    args.push("-map", "0:v", "-map", "1:a");
+
     // Build filter: scale video, add hook text at top, timed scene captions, cta at bottom
     const captionFilters = scenes && scenes.length > 0 ? buildCaptionFilters(scenes) : [];
     const filters = [
@@ -144,7 +148,6 @@ export async function assembleVideo(req: VideoAssemblyRequest): Promise<VideoAss
       "-c:v", "libx264",
       "-pix_fmt", "yuv420p",
       "-c:a", "aac",
-      "-shortest",
       "-t", totalDur.toString(),
       outputPath,
     );

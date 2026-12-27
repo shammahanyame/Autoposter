@@ -85,7 +85,7 @@ export async function completeOAuthFlow(opts: {
   const short = await exchangeCodeForShortLivedToken(opts.appId, opts.appSecret, opts.code, opts.redirectUri);
   const { token: longUser } = await exchangeForLongLivedUserToken(opts.appId, opts.appSecret, short);
   const pages = await listPages(longUser);
-  if (pages.length === 0) throw new Error("No Pages found for this user");
+  if (pages.length === 0) throw new Error("This account has no Facebook Page. Create a Page first, then connect again.");
   const page = opts.pageId ? pages.find((p) => p.id === opts.pageId) ?? pages[0] : pages[0];
   if (!page.tasks.includes("CREATE_CONTENT")) {
     throw new Error(`Page ${page.name} lacks CREATE_CONTENT task`);
@@ -127,7 +127,7 @@ export async function startPageSelection(
   const short = await exchangeCodeForShortLivedToken(appId, appSecret, code, redirectUri);
   const { token: longUser } = await exchangeForLongLivedUserToken(appId, appSecret, short);
   const pages = await listPages(longUser);
-  if (pages.length === 0) throw new Error("No Pages found for this user");
+  if (pages.length === 0) throw new Error("This account has no Facebook Page. Create a Page first, then connect again.");
   const selectionId = randomUUID();
   pendingSelections.set(selectionId, { userToken: longUser, pages });
   return { selectionId, pages };

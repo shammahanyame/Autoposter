@@ -47,9 +47,9 @@ describe("approve/reject", () => {
     const res = await approveVideo(videoId, { dryRun: true });
     expect(res.videoId).toBeTruthy();
     const v = db.prepare("SELECT status FROM videos WHERE id = ?").get(videoId) as any;
-    expect(v.status).toBe("published");
+    expect(v.status).not.toBe("published");
     const posts = db.prepare("SELECT COUNT(*) AS c FROM posts WHERE video_id = ?").get(videoId) as any;
-    expect(posts.c).toBe(1);
+    expect(posts.c).toBe(0);
   });
 
   it("rejecting a pending video marks it rejected", () => {

@@ -89,6 +89,20 @@ export async function generateScriptFromPrompt(prompt: string, opts: { systemPro
       s.visual_prompt = s.visual_prompt.replace(/real person|logo/gi, "cameroonian neighborhood");
     }
   }
+  // Ensure total script duration is at least 15 seconds
+  let totalDur = validated.scenes.reduce((s, sc) => s + (sc.duration_s || 4), 0);
+  if (totalDur < 15 && validated.scenes.length > 0) {
+    const factor = 15 / totalDur;
+    for (const s of validated.scenes) {
+      s.duration_s = Math.max(2, Math.min(10, Math.round(s.duration_s * factor)));
+    }
+    totalDur = validated.scenes.reduce((s, sc) => s + (sc.duration_s || 4), 0);
+    // Top up remaining seconds on the last scene if rounding fell short
+    if (totalDur < 15) {
+      const last = validated.scenes[validated.scenes.length - 1];
+      last.duration_s = Math.min(10, last.duration_s + (15 - totalDur));
+    }
+  }
   // Security scan: banned phrases/topics
   const scan = scanContentForSecurity(JSON.stringify(validated), "");
   if (!scan.safe) {
@@ -128,7 +142,7 @@ export async function generateFallbackScript(plan: {
       voiceover: plan.hook,
       on_screen_text: plan.hook,
       visual_prompt: `realistic vertical 9:16 Cameroonian neighborhood, ${plan.pillar.replace(/_/g, " ")}, warm daylight, respectful depiction`,
-      duration_s: 4,
+      duration_s: 5,
     },
     {
       n: 2,
@@ -142,7 +156,7 @@ export async function generateFallbackScript(plan: {
       voiceover: ctaText,
       on_screen_text: ctaText,
       visual_prompt: `realistic vertical 9:16 Kebay branding, green theme, call to action`,
-      duration_s: 4,
+      duration_s: 5,
     },
   ];
   const data: ScriptData = {
