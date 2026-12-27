@@ -20,9 +20,9 @@ export interface VideoAssemblyResult {
 
 const FONT = "C\\:/Windows/Fonts/arial.ttf";
 
-function safeText(t: string): string {
+export function safeText(t: string): string {
   // Preserve letters (including accents), numbers, spaces, and basic punctuation
-  return t.replace(/[^\\p{L}\\p{N} ,.!?\\'-\\u00C0-\\u024F]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  return t.replace(/[^\p{L}\p{N} ,.!?'\u00C0-\u024F]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 }
 
 // Get audio duration using ffprobe
